@@ -29,8 +29,13 @@
   button { cursor:pointer; font-weight:700; }
   label { display:flex; align-items:center; gap:20px; height:20px; }
   input#text { text-transform:none; }
-  .brand { margin-bottom:20px; }
+  /* The banner is 380x180: the pixel art (95x45) drawn at exactly 4x, so it lines up with the grid */
+  .brand { box-sizing:border-box; height:180px; margin-bottom:20px; padding:10px 20px; border-radius:6px; box-shadow:inset 0 0 0 1px var(--edge);
+    background:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAF8AAAAtCAYAAADIprc/AAAEWklEQVR42u1aW2gTWRj+UkeFWjsiKb2FVjdiu3S9UDUialZwieClD33wYaQPylIQyoL4IlZFSn0TfBEFkSpU44Mg0nZ3tXZFuop3qaA1FkttaZuKIWa8RC1IfdDRyck5M2cmkyal53s6M/PPd87//d/554TW9Xb4zkEIZAQ5QgIh/rTBgS11TUJ8h3CpYXuTlfjmv1sPaWOX6Pmi7QjxBdgId7U0Oc0p2o5w/vTcMcL5GYQ0HnkhCxlE2xHiCwjxpzw6Du/fa3rUjPScOyqkEs4X4gsI8afHOT8+3JsrZBDOTyveF/9RKcTPkOh54a6QEH+SkRfuCmWj622Jf7Tx4u6p5vx0uf766XMpaeEa6th/Qnz6nEHdhSe7I69fAQD+/WvjSVviWyXJRvzZ1EF15elDW0+mW3gNZtq5np+tP6+/UX9tTCFJLinLglOxAMfaXir66z01C4zyUADYyrP+2pgCAKRuZtrl0EhI1AYfK04Lc/vyFSXLahXkEbk2+Fih6UET3rTt6J1Pc72Gbf5VneS9nZ7xCHnvzPAsN+0+LY6Xr/JBW+DRwGzLyY17FyZcz+ofQPXCzwitrOlkzcda3+1nQwFaRzByPel+klMyc72G9u77Aa0A2kLaGUWxKrrRM7vCs/BoYDaq0RbQCsC1S58NBVgdwV1QaMv1ACDpE+YhIR2gLwpLRJ6dQIPTwpMFOAPzHWCkjbugkGs+skiaXq59zQ1Xtcqaia9NRouzugMmQ3ha29FD34LMXM8Sn8ewtLht/lWdktUPhlmcfmfYLYhTjifF5m1B+hxYAvO6nhXX3n0/MGNGcVErAMTjH7hIWHF9g6PeaPyLV7/QvsFRb0V5aX82tBoWwjEJSz72eiMlFf20tsrKN3dOHpdhjeJcv++ombC7dXhbkrugUAWANb+W3TWaI9RyOZDJs+abNdVcu9tKuzHic1UFVk+kSmK2IE18Kyh92iOvWzz/5yH8IZ1bWVFoW+ybfVGMVC3Xr022e3Jh5GnIJ3EKI/O43uA7IdspwHAk/mPsL5+LI82+hOeNB+4lxADAg9HE65Ul3H8rkm2Im2ya50/kkYrfVJ5CSk6Q2P2FZwaPO1m49XX/AQD+b91IfU6KT4vR8DL6yXIOOl3MoJqZUnKAhLc4lt1PuloT3ei5Ecet4kqsDYdSyqE0BTORhZMcIFJ5j11OON/sueb8qy0bsGnXjR8xvvwoatED/ALcezufdD5/DtHXhu2Jc1cYi2+FJIWtye3a7sF3CNYlu9NfPpf67qZdNxI5YnH4ynK5dwwrByfyStn5kwG9sxU334eT1fN9+Z+S7pE9P90gCycBkFU19q3xyfPAO1aLPJAZ75YCUNWYbJUzgd+zACMzzeOPb16UkODSDclJN96K4NRY/s934995qsqY68T3HOyun2eco6oxlJeVaJM5Mu4t8jjOyRrzwA7/B58v7et3Ld/qn8AUAul0O2j450VW5CL+XTCD+ApLIel9p+GrrwAAAABJRU5ErkJggg==") center bottom / auto 100% no-repeat; image-rendering:pixelated; }
   .brand .name { font-family:var(--head); font-size:34px; line-height:40px; }
+  /* The tagline is as big as fits on one line: 15px, shrinking a little on narrow screens */
+  .brand { container-type:inline-size; }
+  .brand p { font-size:min(15px, 4.7cqw); white-space:nowrap; }
   nav { display:flex; justify-content:space-between; margin-bottom:20px; }
   nav button { width:100px; padding:0; }
   .green { background:var(--green); color:#fff; border-color:transparent; }
