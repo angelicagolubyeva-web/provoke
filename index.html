@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Special+Elite&display=swap">
+<title>Provoke</title>
+<style>
+  /* To use the real Incognitype: put Incognitype.ttf next to this file. Without it, the fallbacks below are used. */
+  @font-face { font-family:"Incognitype"; src:url("Incognitype.ttf"); }
+  :root { color-scheme:light; --bg:#dcc7a0; --line:rgba(110,47,37,.12); --card:#f2e4c8; --ink:#2b1a14; --edge:#8a6a50;
+    --green:#3f5b4e; --rust:#6e2f25; --copper:#a0501e;
+    --head:"Incognitype","Special Elite",monospace; --body:"Incognitype","Courier Prime",monospace; }
+  /* Everything below is sized in steps of 20px, the size of one grid square, so it sits on the lines */
+  body { margin:0; min-height:100vh; font-family:var(--body); font-size:calc(100px / 6); line-height:20px; text-transform:lowercase; color:var(--ink); background-color:var(--bg);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .28 0 0 0 0 .1 .6 0 0 0 -.17'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E"),
+      linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 200px 200px, 20px 20px, 20px 20px; background-position: center top; }
+  main { box-sizing:border-box; max-width:100%; width:420px; margin:0 auto; padding:40px 20px 60px; }
+  /* Keeps the column an odd number of squares wide so its edges land on grid lines at any screen width */
+  @supports (width: round(down, 100px, 40px)) { main { width:min(420px, round(down, 100% - 20px, 40px) + 20px); } }
+  section, #results, #games, #chatlist { display:flex; flex-direction:column; gap:20px; }
+  [hidden] { display:none !important; }
+  h1, h2, p { margin:0; }
+  h1 { font-family:var(--head); font-weight:400; font-size:28px; line-height:40px; padding:0 20px; color:var(--card); background:var(--copper); border-radius:6px; }
+  h2 { font-family:var(--head); font-weight:400; font-size:22px; line-height:40px; }
+  input, button { box-sizing:border-box; font:inherit; text-transform:inherit; color:inherit; height:40px; padding:0 20px; border:1px solid var(--edge); border-radius:6px; background:var(--card); }
+  input[type=checkbox] { width:20px; height:20px; padding:0; margin:0; accent-color:var(--green); }
+  button { cursor:pointer; font-weight:700; }
+  label { display:flex; align-items:center; gap:20px; height:20px; }
+  input#text { text-transform:none; }
+  .brand { margin-bottom:20px; }
+  .brand .name { font-family:var(--head); font-size:34px; line-height:40px; }
+  nav { display:flex; justify-content:space-between; margin-bottom:20px; }
+  nav button { width:100px; padding:0; }
+  .green { background:var(--green); color:#fff; border-color:transparent; }
+  .rust { background:var(--rust); color:#fff; border-color:transparent; }
+  .row { display:flex; gap:20px; }
+  .grow { flex:1; min-width:0; }
+  /* One game: a 60px card with the name and both buttons centered on the same line */
+  .pick { box-sizing:border-box; height:60px; align-items:center; gap:10px; padding:0 10px 0 20px; border-radius:6px; background:var(--card); }
+  .pick button { width:80px; padding:0; }
+  .pic { align-items:center; }
+  .avatar { flex:none; width:60px; height:60px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; border-radius:6px; background:var(--copper) center / cover; color:var(--card); font-family:var(--head); font-size:28px; }
+  .send { width:100px; padding:0; }
+  #error:empty, #acctError:empty { display:none; }
+  .card { display:flex; flex-direction:column; padding:20px; border-radius:6px; background:var(--card); overflow-wrap:anywhere; }
+  .card button { margin-top:20px; }
+  .msg { text-transform:none; max-width:280px; box-sizing:border-box; padding:10px 20px; border-radius:6px; background:var(--card); overflow-wrap:anywhere; }
+  .mine { align-self:flex-end; background:var(--green); color:#fff; }
+  .nudge { padding:20px; border-radius:6px; background:var(--copper); color:var(--card); }
+</style>
+</head>
+<body>
+<main>
+  <header class="brand"><div class="name">provoke</div><p>find someone who disagrees with you</p></header>
+  <nav>
+    <button data-go="discover">discover</button>
+    <button data-go="chats">chats</button>
+    <button data-go="profile">profile</button>
+  </nav>
+
+  <section id="profile" hidden>
+    <h1>pick your sides</h1>
+    <p>pick a name or a pseudonym; remember to stay safe</p>
+    <div class="row pic">
+      <div id="avatar" class="avatar"></div>
+      <button id="change" class="grow">change picture</button>
+      <input id="file" type="file" accept="image/*" hidden>
+    </div>
+    <input id="name" aria-label="Username" placeholder="username" maxlength="20">
+    <input id="search" aria-label="Search games" placeholder="search games">
+    <div id="games"></div>
+    <label><input type="checkbox" id="adult"> i am 18 or older</label>
+    <label><input type="checkbox" id="debate"> i am open to debate</label>
+    <p id="error" role="alert"></p>
+    <button id="find" class="green">find my matches</button>
+    <h2>account</h2>
+    <p id="acct"></p>
+    <input id="email" type="email" aria-label="Email" placeholder="email">
+    <p id="acctError" role="alert"></p>
+    <button id="create" class="green">create account</button>
+    <button id="wipe" class="rust">delete my profile</button>
+  </section>
+
+  <section id="discover" hidden>
+    <h1>your matches</h1>
+    <div class="row"><button id="tabOpposites">opposites</button><button id="tabShared">shared</button></div>
+    <div id="results"></div>
+  </section>
+
+  <section id="chats" hidden>
+    <h1>your chats</h1>
+    <div id="chatlist"></div>
+  </section>
+
+  <section id="chat" hidden>
+    <h2 id="who"></h2>
+    <div class="row"><button id="report" class="grow">report</button><button id="block" class="grow rust">block</button></div>
+    <p id="topic"></p>
+    <section id="log" aria-live="polite"></section>
+    <div id="nudge" class="nudge" role="status" hidden></div>
+    <form id="form" class="row">
+      <input id="text" class="grow" aria-label="Message" placeholder="make your case" autocomplete="off">
+      <button class="green send">send</button>
+    </form>
+    <button id="leave">back to chats</button>
+  </section>
+</main>
+
+<script>
+// ---- Data ----
+const GAMES = ["Elden Ring","Minecraft","Portal 2","Fortnite","Skyrim","GTA VI","The Sims","Valorant","Stardew Valley","Call of Duty"];
+// Pretend users, standing in for the database of real profiles
+const USERS = [
+  { name:"retro_wolf", loves:["Fortnite","Skyrim"], hates:["Elden Ring","Portal 2","Minecraft"] },
+  { name:"tea_goblin", loves:["The Sims","Elden Ring"], hates:["Call of Duty","Stardew Valley"] },
+  { name:"nightbus42", loves:["Valorant","Call of Duty","Minecraft"], hates:["The Sims","GTA VI"] }
+];
+
+// Everything the visitor owns is saved in the browser (localStorage), so it survives a refresh
+const KEY = "clash-v1";
+let data = { me:{ name:"", avatar:"", loves:[], hates:[], adult:false, debate:false, email:"" }, convos:{}, blocked:[] };
+try { const old = JSON.parse(localStorage.getItem(KEY)); if (old) data = old; } catch (e) {}
+const me = data.me;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} };
+
+let mode = "opposites";
+let partner = null;
+let turn = 0;
+
+// ---- Small helpers ----
+const $ = id => document.getElementById(id);
+function el(tag, text, className) {
+  const e = document.createElement(tag);
+  e.textContent = text || "";   // textContent keeps typed text from running as code
+  e.className = className || "";
+  return e;
+}
+const ready = () => me.name.trim() && me.adult && me.loves.length + me.hates.length > 0;
+
+// ---- Moving between screens ----
+function go(screen) {
+  ["discover","chats","profile","chat"].forEach(id => $(id).hidden = id !== screen);
+  const tab = screen === "chat" ? "chats" : screen;
+  document.querySelectorAll("nav button").forEach(b => b.className = b.dataset.go === tab ? "green" : "");
+  if (screen === "discover") drawMatches();
+  if (screen === "chats") drawChats();
+  if (screen === "profile") drawProfile();
+  window.scrollTo(0, 0);
+}
+
+// ---- Profile screen ----
+function drawProfile() {
+  $("name").value = me.name;
+  $("adult").checked = me.adult;
+  $("debate").checked = me.debate;
+  drawAvatar();
+  drawGames();
+  drawAccount();
+}
+function drawAvatar() {
+  $("avatar").style.backgroundImage = me.avatar ? `url("${me.avatar}")` : "none";
+  $("avatar").textContent = me.avatar ? "" : (me.name[0] || "?");
+}
+function drawAccount() {
+  $("acct").textContent = me.email
+    ? "signed in as " + me.email + " (demo: saved in this browser only)"
+    : "you are browsing as a guest. add an email to keep your profile.";
+  $("email").hidden = $("create").hidden = !!me.email;
+}
+function drawGames() {
+  const search = $("search").value.toLowerCase();
+  const rows = GAMES.filter(game => game.toLowerCase().includes(search)).map(game => {
+    const row = el("div", "", "row pick");
+    row.append(el("span", game, "grow"), choice(game, "loves", "Love", "green"), choice(game, "hates", "Hate", "rust"));
+    return row;
+  });
+  $("games").replaceChildren(...rows);
+}
+function choice(game, list, label, color) {
+  const picked = me[list].includes(game);
+  const button = el("button", label, picked ? color : "");
+  button.setAttribute("aria-pressed", picked);
+  button.setAttribute("aria-label", label + " " + game);
+  button.onclick = () => {
+    $("error").textContent = "";
+    if (picked) {
+      me[list] = me[list].filter(g => g !== game);
+    } else if (me[list].length < 5) {
+      const other = list === "loves" ? "hates" : "loves";
+      me[other] = me[other].filter(g => g !== game);
+      me[list].push(game);
+    } else {
+      $("error").textContent = "Five is the limit.";
+    }
+    save();
+    drawGames();
+  };
+  return button;
+}
+
+// Shrinks the chosen photo to a small square so it is cheap to store
+$("change").onclick = () => $("file").click();
+$("file").onchange = event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 96;
+    const side = Math.min(img.width, img.height);
+    canvas.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 96, 96);
+    me.avatar = canvas.toDataURL("image/jpeg", 0.8);
+    URL.revokeObjectURL(img.src);
+    save();
+    drawAvatar();
+  };
+  img.src = URL.createObjectURL(file);
+};
+$("name").oninput = () => { me.name = $("name").value.trim(); save(); drawAvatar(); };
+$("adult").onchange = () => { me.adult = $("adult").checked; save(); };
+$("debate").onchange = () => { me.debate = $("debate").checked; save(); };
+$("search").oninput = drawGames;
+
+$("find").onclick = () => {
+  let problem = "";
+  if (!me.name.trim()) problem = "A username is needed to continue.";
+  else if (!me.adult) problem = "This app is for people 18 and older.";
+  else if (me.loves.length + me.hates.length === 0) problem = "Pick at least one game to continue.";
+  $("error").textContent = problem;
+  if (!problem) go("discover");
+};
+$("create").onclick = () => {
+  const email = $("email").value.trim();
+  $("acctError").textContent = email.includes("@") ? "" : "That email does not look right.";
+  if (!email.includes("@")) return;
+  me.email = email;
+  save();
+  drawAccount();
+};
+let armed = false;
+$("wipe").onclick = () => {
+  if (!armed) { armed = true; $("wipe").textContent = "tap again to delete everything"; return; }
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  location.reload();
+};
+
+// ---- Matching ----
+function findClashes(a, b) {
+  return [...a.loves.filter(g => b.hates.includes(g)), ...a.hates.filter(g => b.loves.includes(g))];
+}
+function findShared(a, b) {
+  return [...a.loves.filter(g => b.loves.includes(g)), ...a.hates.filter(g => b.hates.includes(g))];
+}
+
+// ---- Discover screen ----
+function drawMatches() {
+  const opposites = mode === "opposites";
+  $("tabOpposites").className = "grow " + (opposites ? "rust" : "");
+  $("tabShared").className = "grow " + (opposites ? "" : "green");
+
+  if (!ready()) {
+    $("results").replaceChildren(el("p", "Set up your profile to see matches."));
+    return;
+  }
+  if (opposites && !me.debate) {
+    $("results").replaceChildren(el("p", "Opposites appear when open to debate is ticked on your profile."));
+    return;
+  }
+
+  const compare = opposites ? findClashes : findShared;
+  const found = USERS.filter(user => !data.blocked.includes(user.name))
+    .map(user => ({ user, games: compare(me, user) }))
+    .filter(match => match.games.length > 0)
+    .sort((a, b) => b.games.length - a.games.length);
+
+  const cards = found.map(({ user, games }) => {
+    const card = el("div", "", "card");
+    card.append(el("strong", user.name));
+    games.forEach(game => {
+      const iLove = me.loves.includes(game);
+      const text = opposites
+        ? `${game}: you ${iLove ? "love" : "hate"} it, they ${iLove ? "hate" : "love"} it`
+        : `${game}: you both ${iLove ? "love" : "hate"} it`;
+      card.append(el("span", text));
+    });
+    const button = el("button", opposites ? "Start the argument" : "Start chatting", "green");
+    button.onclick = () => openChat(user, games);
+    card.append(button);
+    return card;
+  });
+  $("results").replaceChildren(...cards);
+  if (cards.length === 0) $("results").append(el("p", "No matches yet. More picks mean more matches."));
+}
+
+// ---- Chats screen ----
+function drawChats() {
+  const cards = Object.values(data.convos).map(convo => {
+    const card = el("div", "", "card");
+    card.append(el("strong", convo.name), el("span", convo.log.length ? convo.log[convo.log.length - 1].text : "no messages yet"));
+    const button = el("button", "Open chat", "green");
+    button.onclick = () => openChat(USERS.find(u => u.name === convo.name), convo.games);
+    card.append(button);
+    return card;
+  });
+  $("chatlist").replaceChildren(...cards);
+  if (cards.length === 0) $("chatlist").append(el("p", "No chats yet. Find someone in discover."));
+}
+
+// ---- One chat (the other person is simulated) ----
+const REPLIES = ["Why do you think that?", "Give me one example.", "Fair point, but I’m not convinced."];
+
+function openChat(user, games) {
+  partner = user;
+  const convo = data.convos[user.name] ||= { name: user.name, games, log: [] };
+  $("who").textContent = user.name;
+  $("topic").textContent = "Topic: " + convo.games.join(", ");
+  $("log").replaceChildren(el("p", "Demo: this person is simulated."),
+    ...convo.log.map(m => el("div", m.text, m.mine ? "msg mine" : "msg")));
+  $("nudge").hidden = true;
+  go("chat");
+  if (convo.log.length === 0) say(`Let’s talk about ${convo.games[0]}. What’s your take?`);
+}
+function say(text, mine) {
+  data.convos[partner.name].log.push({ text, mine: !!mine });
+  save();
+  $("log").append(el("div", text, mine ? "msg mine" : "msg"));
+}
+function nudge(message) {
+  $("nudge").textContent = message;
+  $("nudge").hidden = false;
+}
+
+$("form").onsubmit = event => {
+  event.preventDefault();   // stops the page from reloading
+  const text = $("text").value.trim();
+  if (!text) return;
+  say(text, true);
+  $("text").value = "";
+
+  const insult = /\b(idiot|stupid|moron|shut up)\b/i.test(text);
+  $("nudge").hidden = true;
+  if (insult) nudge("Getting heated? Walking each other through your reasoning can help.");
+
+  const talkingTo = partner;
+  setTimeout(() => {
+    if (partner && partner === talkingTo) say(REPLIES[turn++ % REPLIES.length]);
+  }, 900);
+};
+$("leave").onclick = () => { partner = null; go("chats"); };
+$("report").onclick = () => nudge("Demo only: this report was not sent anywhere.");
+$("block").onclick = () => {
+  data.blocked.push(partner.name);
+  delete data.convos[partner.name];
+  save();
+  partner = null;
+  go("chats");
+};
+
+// ---- Tabs and start ----
+$("tabOpposites").onclick = () => { mode = "opposites"; drawMatches(); };
+$("tabShared").onclick = () => { mode = "shared"; drawMatches(); };
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(b.dataset.go));
+go(ready() ? "discover" : "profile");
+</script>
+</body>
+</html>
