@@ -63,6 +63,7 @@
   .mine { align-self:flex-end; background:var(--green); color:#fff; }
   .nudge { padding:20px; border-radius:6px; background:var(--copper); color:var(--card); }
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 </head>
 <body>
 <main>
@@ -73,6 +74,7 @@
     <button data-go="sides">sides</button>
     <button data-go="profile">profile</button>
   </nav>
+  <div id="notice" class="nudge" role="status" hidden></div>
 
   <section id="sides" hidden>
     <h1>pick your sides</h1>
@@ -102,6 +104,8 @@
     <input id="email" type="email" aria-label="Email" placeholder="email">
     <p id="acctError" role="alert"></p>
     <button id="create" class="green">create account</button>
+    <button id="login">log in</button>
+    <button id="logout" class="rust" hidden>log out</button>
     <button id="wipe" class="rust">delete my profile</button>
   </section>
 
@@ -118,7 +122,7 @@
 
   <section id="chat" hidden>
     <h2 id="who"></h2>
-    <div class="row"><button id="report" class="grow">report</button><button id="block" class="grow rust">block</button></div>
+    <div class="row"><button id="reportBtn" class="grow">report</button><button id="block" class="grow rust">block</button></div>
     <p id="topic"></p>
     <section id="log" aria-live="polite"></section>
     <div id="nudge" class="nudge" role="status" hidden></div>
@@ -161,219 +165,988 @@
 </main>
 
 <script>
-// ---- Edit these three ----
+// ---- Edit these ----
 const OPERATOR = "emmonimou";            // who runs the site (shown in the privacy policy)
 const CONTACT = "emmonimou@gmail.com"; // where people reach you
 const FREE_LIMIT = 5;                     // picks allowed per side; a paid tier could raise this
 
-// ---- Data ----
-// "Name|alias alias": the aliases only help the search find it (hoi4 finds Hearts of Iron IV)
+// Supabase. The key is the "publishable" one (Project Settings > API Keys). It is made to be public.
+// Never paste a "secret" key here. While the key is empty the site runs as a demo with pretend people.
+const SUPABASE_URL = "https://qpwegmkqnixmgdruomaz.supabase.co";
+const SUPABASE_KEY = "sb_publishable_d4WNkYi3eAEaVUnI6qqVcw_GbSHtnOO";
+
+// ---- Games ----
+// One game per line, between the quotes. "Name|alias alias": the aliases only help the search find it
+// (so "hoi4" finds Hearts of Iron IV). The first ones are the ones shown before anyone types.
+// To add a game, copy a line, change it, and keep the comma at the end.
 const RAW_GAMES = [
-  "Counter-Strike 2|cs2 csgo cs go", "Dota 2", "PUBG: Battlegrounds|pubg", "Grand Theft Auto V|gta 5 gta v",
-  "Grand Theft Auto VI|gta 6 gta vi gta6", "Minecraft", "Fortnite", "Valorant",
-  "League of Legends|lol", "Elden Ring", "Baldur's Gate 3|bg3", "Bodycam", "Cyberpunk 2077",
-  "The Witcher 3: Wild Hunt|witcher 3", "Red Dead Redemption 2|rdr2", "Skyrim|elder scrolls v", "Stardew Valley",
-  "Terraria", "Hollow Knight", "Hades", "Marvel Rivals",
-  "Battlefield 6|bf6", "Delta Force", "Helldivers 2", "Apex Legends|apex",
-  "Overwatch 2|ow2", "Rainbow Six Siege|r6", "Rust", "Banana",
-  "Bongo Cat", "Escape from Duckov|duckov", "Elden Ring Nightreign", "Stellar Blade",
-  "Black Myth: Wukong|wukong", "Palworld", "Lethal Company", "Rocket League",
-  "Among Us", "Call of Duty|cod", "The Sims|sims", "Portal 2",
-  "Roblox", "Genshin Impact|genshin", "Clair Obscur: Expedition 33|expedition 33", "Hearts of Iron IV|hoi4 hoi 4",
-  "Hearts of Iron III|hoi3", "Europa Universalis IV|eu4", "Europa Universalis V|eu5", "Crusader Kings III|ck3",
-  "Crusader Kings II|ck2", "Victoria 3|vic3", "Victoria 2|vic2", "Stellaris",
-  "Imperator: Rome", "Total War: Warhammer III|tww3", "Total War: Warhammer II|tww2", "Total War: Rome II",
-  "Total War: Shogun 2", "Total War: Three Kingdoms", "Medieval II: Total War|medieval 2", "Rome: Total War",
-  "Sid Meier's Civilization VI|civ6 civ 6", "Sid Meier's Civilization VII|civ7 civ 7", "Sid Meier's Civilization V|civ5 civ 5", "Age of Empires II|aoe2",
-  "Age of Empires IV|aoe4", "Age of Mythology", "StarCraft II|sc2", "Company of Heroes 3",
-  "Mount & Blade II: Bannerlord|bannerlord", "Mount & Blade: Warband|warband", "Steel Division 2", "Wargame: Red Dragon",
-  "Command: Modern Operations|cmo", "Panzer Corps 2", "Gates of Hell: Ostfront", "Men of War: Assault Squad 2",
-  "Supreme Commander: Forged Alliance|supcom faf", "Sins of a Solar Empire", "Endless Space 2", "Distant Worlds 2",
-  "Aurora 4X", "Anno 1800", "Cities: Skylines", "Cities: Skylines II",
-  "Transport Fever 2", "Factorio", "Satisfactory", "Dyson Sphere Program",
-  "Oxygen Not Included|oni", "RimWorld", "Dwarf Fortress", "Kenshi",
-  "Project Zomboid", "Kerbal Space Program|ksp", "Space Engineers", "Elite Dangerous",
-  "No Man's Sky", "EVE Online", "X4: Foundations|x4", "Stationeers",
-  "Frostpunk", "Frostpunk 2", "Manor Lords", "Timberborn",
-  "Going Medieval", "Prison Architect", "Planet Zoo", "Planet Coaster",
-  "Football Manager|fm", "Out of the Park Baseball|ootp", "Battle Brothers", "Northgard",
-  "They Are Billions", "Mechabellum", "Wardogs", "Warhammer 40,000: Dawn of War|dow", "Warhammer 40,000: Space Marine 2|space marine 2",
-  "Warhammer 40,000: Darktide|darktide", "Warhammer 40,000: Rogue Trader", "Warhammer: Vermintide 2", "BattleTech",
-  "XCOM 2", "XCOM: Enemy Unknown", "Into the Breach", "Slay the Spire",
-  "Slay the Spire 2", "Balatro", "Vampire Survivors", "Risk of Rain 2",
-  "Dead Cells", "Noita", "The Binding of Isaac: Rebirth|isaac tboi", "Enter the Gungeon",
-  "Cult of the Lamb", "Brotato", "Hades II", "Arma 3",
-  "Arma Reforger", "Squad", "Hell Let Loose", "Post Scriptum",
-  "War Thunder", "World of Tanks|wot", "World of Warships|wows", "DCS World|dcs",
-  "IL-2 Sturmovik: Great Battles", "Foxhole", "Escape from Tarkov|tarkov eft", "Insurgency: Sandstorm",
-  "Ready or Not", "Hunt: Showdown 1896|hunt showdown", "Payday 3", "Payday 2",
-  "Deep Rock Galactic|drg", "Killing Floor 2", "Left 4 Dead 2|l4d2", "Team Fortress 2|tf2",
-  "Garry's Mod|gmod", "Counter-Strike 1.6|cs 1.6", "Half-Life 2", "Half-Life: Alyx",
-  "Titanfall 2", "Halo: The Master Chief Collection|halo mcc", "Halo Infinite", "Battlefield 1",
-  "Battlefield V|bf5", "Battlefield 4|bf4", "Battlefield 3|bf3", "Battlefield 2042",
-  "Call of Duty: Warzone|warzone", "Call of Duty: Black Ops 6|bo6", "Call of Duty: Modern Warfare III|mw3", "Overwatch",
-  "Quake Champions", "DOOM Eternal", "DOOM (2016)", "Ultrakill",
-  "Arc Raiders", "Deadlock", "Smite 2", "Heroes of the Storm",
-  "Hearthstone", "Marvel Snap", "Magic: The Gathering Arena|mtg arena", "Yu-Gi-Oh! Master Duel",
-  "Teamfight Tactics|tft", "Honkai: Star Rail|hsr", "Zenless Zone Zero|zzz", "Wuthering Waves",
-  "Fallout 4", "Fallout: New Vegas|fnv", "Fallout 3", "Starfield",
-  "The Elder Scrolls IV: Oblivion|oblivion", "The Elder Scrolls III: Morrowind|morrowind", "Mass Effect Legendary Edition|mass effect", "Dragon Age: Origins",
-  "Dragon Age: Inquisition", "Kingdom Come: Deliverance", "Kingdom Come: Deliverance II|kcd2", "Pillars of Eternity",
-  "Divinity: Original Sin 2|dos2", "Pathfinder: Wrath of the Righteous", "Wasteland 3", "Disco Elysium",
-  "Planescape: Torment", "Pathologic 2", "Persona 5 Royal|p5r", "Final Fantasy VII Remake|ff7",
-  "Final Fantasy XIV|ffxiv ff14", "Hogwarts Legacy", "Monster Hunter: World|mhw", "Monster Hunter Wilds",
-  "Monster Hunter Rise", "Dark Souls III|ds3", "Dark Souls: Remastered|ds1", "Dark Souls II|ds2",
-  "Sekiro: Shadows Die Twice|sekiro", "Bloodborne", "Lies of P", "Nioh 2",
-  "Ghost of Tsushima", "God of War", "God of War Ragnarök", "Horizon Zero Dawn",
-  "Marvel's Spider-Man Remastered|spider-man", "Batman: Arkham Knight", "Devil May Cry 5|dmc5", "Resident Evil 4",
-  "Resident Evil Village", "Silent Hill 2", "Dead Space", "Alan Wake 2",
-  "Control", "Metal Gear Solid V", "Death Stranding", "The Last of Us Part I",
-  "The Last of Us Part II", "Assassin's Creed Valhalla|ac valhalla", "Assassin's Creed Odyssey", "Assassin's Creed II",
-  "Far Cry 3", "Mafia: Definitive Edition", "Outer Wilds", "Subnautica",
-  "The Forest", "Sons of the Forest", "Valheim", "Green Hell",
-  "ARK: Survival Evolved|ark", "DayZ", "7 Days to Die", "Conan Exiles",
-  "V Rising", "Enshrouded", "Grounded", "Don't Starve Together",
-  "Raft", "Phasmophobia", "Sea of Thieves", "Destiny 2",
-  "Warframe", "Path of Exile|poe", "Path of Exile 2|poe2", "Diablo IV|d4",
-  "Diablo II: Resurrected", "Last Epoch", "Lost Ark", "New World",
-  "World of Warcraft|wow", "Guild Wars 2|gw2", "Old School RuneScape|osrs", "RuneScape 3",
-  "The Elder Scrolls Online|eso", "Black Desert", "Albion Online", "Star Wars: The Old Republic|swtor",
-  "Dune: Awakening", "Throne and Liberty", "EA Sports FC|fifa fc", "eFootball",
-  "NBA 2K", "Madden NFL", "Gran Turismo 7", "Forza Horizon 5|fh5",
-  "Forza Motorsport", "Assetto Corsa", "Assetto Corsa Competizione|acc", "iRacing",
-  "Trackmania", "BeamNG.drive|beamng", "Need for Speed Unbound", "Euro Truck Simulator 2|ets2",
-  "American Truck Simulator|ats", "Microsoft Flight Simulator|msfs", "X-Plane 12", "Farming Simulator",
-  "Train Sim World", "PowerWash Simulator", "House Flipper", "Fall Guys",
-  "Chivalry 2", "Mordhau", "For Honor", "Street Fighter 6|sf6",
-  "Tekken 8", "Mortal Kombat 1|mk1", "Guilty Gear Strive", "Dragon Ball FighterZ",
-  "Super Smash Bros. Ultimate|smash", "The Legend of Zelda: Breath of the Wild|botw", "The Legend of Zelda: Tears of the Kingdom|totk", "Super Mario Odyssey",
-  "Mario Kart 8 Deluxe", "Animal Crossing: New Horizons|acnh", "Pokémon Scarlet and Violet|pokemon", "Splatoon 3",
-  "Metroid Dread", "Fire Emblem: Three Houses", "Celeste", "Undertale",
-  "Deltarune", "Cuphead", "Ori and the Blind Forest", "Inscryption",
-  "Return of the Obra Dinn", "Papers, Please", "Baba Is You", "Hollow Knight: Silksong|silksong",
-  "Untitled Goose Game", "Human: Fall Flat", "Overcooked! 2", "It Takes Two",
-  "Split Fiction", "Teardown", "Content Warning", "R.E.P.O.|repo",
-  "Peak", "Schedule I",
-  "S.T.A.L.K.E.R.: Shadow of Chernobyl|stalker soc shadow of chernobyl", "S.T.A.L.K.E.R.: Clear Sky|stalker clear sky", "S.T.A.L.K.E.R.: Call of Pripyat|stalker call of pripyat cop", "S.T.A.L.K.E.R. 2: Heart of Chornobyl|stalker 2 stalker2 chernobyl",
-  "S.T.A.L.K.E.R. Anomaly|stalker anomaly", "Metro 2033|metro", "Metro: Last Light|metro ll", "Metro Exodus|metro",
-  "Counter-Strike: Source|css cs source", "Half-Life|hl1 half life 1", "Portal|portal 1", "Left 4 Dead|l4d",
-  "Call of Duty 4: Modern Warfare|cod4 mw1 modern warfare", "Call of Duty: Modern Warfare 2|mw2", "Call of Duty: Black Ops|bo1", "Call of Duty: Black Ops II|bo2",
-  "Call of Duty: Black Ops III|bo3", "Call of Duty: Black Ops Cold War|bocw cold war", "Call of Duty: Vanguard|vanguard", "Battlefield: Bad Company 2|bfbc2 bad company 2",
-  "Battlefield Hardline|bfh", "Rising Storm 2: Vietnam|rs2 vietnam", "Red Orchestra 2: Heroes of Stalingrad|ro2", "Day of Defeat: Source|dods",
-  "Gray Zone Warfare|gzw", "Ground Branch", "Sniper Elite 5", "Sniper Elite 4",
-  "The Finals", "Splitgate", "Paladins", "Brawlhalla",
-  "Crysis", "Far Cry 2", "Far Cry 5", "Far Cry 6",
-  "Borderlands 2|bl2", "Borderlands 3|bl3", "Borderlands 4|bl4", "Tom Clancy's The Division 2|division 2",
-  "Tom Clancy's The Division|division 1", "Ghost Recon: Wildlands|wildlands", "Ghost Recon: Breakpoint|breakpoint", "Quake (1996)|quake 1",
-  "Quake III Arena|q3 quake 3", "Unreal Tournament|ut99 ut2004 ut", "Serious Sam 4", "Duke Nukem 3D",
-  "Wolfenstein: The New Order", "Wolfenstein II: The New Colossus|wolfenstein 2", "DOOM (1993)|doom 1 classic doom", "Halo: Combat Evolved|halo ce",
-  "Dead by Daylight|dbd", "Friday the 13th: The Game|f13", "The Texas Chain Saw Massacre", "Resident Evil 2 (2019)|re2 re2 remake",
-  "Resident Evil 3 (2020)|re3", "Resident Evil 7: Biohazard|re7", "Resident Evil Requiem|re9 requiem", "Silent Hill f",
-  "Amnesia: The Dark Descent|amnesia", "SOMA", "Outlast", "Alien: Isolation|alien isolation",
-  "Five Nights at Freddy's|fnaf", "Little Nightmares II|ln2", "The Evil Within", "Devour",
-  "Pacific Drive", "Dying Light|dl1", "Dying Light 2|dl2", "Dead Island 2",
-  "Back 4 Blood|b4b", "World War Z", "Days Gone", "State of Decay 2|sod2",
-  "The Callisto Protocol", "The Witcher 2: Assassins of Kings|witcher 2", "The Witcher|witcher 1", "Mass Effect 2|me2",
-  "Mass Effect 3|me3", "Mass Effect: Andromeda|andromeda", "Dragon's Dogma 2|dd2", "Dragon's Dogma: Dark Arisen|dd1",
-  "Baldur's Gate II: Enhanced Edition|bg2", "Icewind Dale", "Neverwinter Nights|nwn", "Vampire: The Masquerade - Bloodlines|vtmb bloodlines",
-  "Deus Ex", "Deus Ex: Human Revolution|dxhr", "System Shock", "Prey (2017)|prey",
-  "Dishonored", "Dishonored 2", "Thief", "Gothic II|gothic 2",
-  "Risen", "The Outer Worlds|outer worlds", "Avowed", "GreedFall",
-  "ELEX", "Tyranny", "Pillars of Eternity II: Deadfire|deadfire pillars 2", "Torchlight II",
-  "Grim Dawn", "Titan Quest", "Diablo III|d3", "Dragon Quest XI|dq11",
-  "Persona 4 Golden|p4g", "Persona 3 Reload|p3r", "Final Fantasy X|ff10", "Final Fantasy XVI|ff16",
-  "Final Fantasy VII Rebirth|ff7 rebirth", "Xenoblade Chronicles 3", "NieR: Automata|nier", "Yakuza 0|yakuza zero",
-  "Like a Dragon: Infinite Wealth", "Tales of Arise", "Octopath Traveler II", "Dragon Age: The Veilguard|veilguard",
-  "Dragon Age II|da2", "The Elder Scrolls IV: Oblivion Remastered|oblivion remastered", "Fallout 76|fo76", "Fallout Shelter",
-  "Divinity: Original Sin|dos1", "Wasteland 2", "Pathfinder: Kingmaker|kingmaker", "Solasta",
-  "Warhammer 40,000: Mechanicus|mechanicus", "Warhammer 40,000: Boltgun|boltgun", "Warhammer 40,000: Gladius - Relics of War|gladius", "Warhammer 40,000: Space Marine|space marine 1",
-  "Age of Empires III|aoe3", "Warcraft III: Reforged|wc3 warcraft 3", "StarCraft: Brood War|sc1 bw broodwar", "Command & Conquer: Red Alert 2|ra2",
-  "Command & Conquer: Generals - Zero Hour|cnc generals zh", "Command & Conquer: Tiberian Sun|ts", "Sid Meier's Civilization IV|civ4 civ 4", "Humankind",
-  "Endless Legend", "Total War: Attila", "Total War: Warhammer|tww1", "Total War: Empire",
-  "Stronghold Crusader|sh crusader", "Cossacks 3", "Rise of Nations", "Battle for Wesnoth|wesnoth",
-  "Songs of Conquest", "Heroes of Might and Magic III|homm3 heroes 3", "Heroes of Might and Magic V|homm5", "Dominions 6|dom6",
-  "Old World", "Field of Glory II|fog2", "Unity of Command II", "Gary Grigsby's War in the East|war in the east",
-  "Broken Arrow", "Sudden Strike 4", "Anno 1404", "Tropico 6",
-  "Tropico 4", "Beyond All Reason|bar", "Warhammer 40,000: Dawn of War II|dow2", "Company of Heroes 2|coh2",
-  "Company of Heroes", "Europa Universalis III|eu3", "Age of Wonders 4|aow4", "Age of Wonders III|aow3",
-  "Master of Orion II|moo2", "Galactic Civilizations III|galciv3", "Homeworld 3", "The Sims 4|sims 4",
-  "The Sims 3|sims 3", "The Sims 2|sims 2", "SimCity 4", "Two Point Hospital",
-  "Two Point Campus", "Jurassic World Evolution 2", "Parkitect", "RollerCoaster Tycoon 3|rct3",
-  "Shapez 2", "Mindustry", "Captain of Industry", "Foundation",
-  "Banished", "Against the Storm", "Farthest Frontier", "Surviving Mars",
-  "OpenTTD|ottd", "Coral Island", "Disney Dreamlight Valley|dreamlight", "My Time at Portia",
-  "Slime Rancher", "Slime Rancher 2", "Core Keeper", "Don't Starve",
-  "Starbound", "The Long Dark|tld", "Stranded Deep", "Astroneer",
-  "Vintage Story", "Scrap Mechanic", "Besiege", "Medieval Dynasty",
-  "Bellwright", "Soulmask", "Abiotic Factor", "Once Human",
-  "Icarus", "Barotrauma", "Cataclysm: Dark Days Ahead|cdda", "Subnautica: Below Zero|below zero",
-  "ARK: Survival Ascended|asa", "Dark and Darker|dad", "Forza Horizon 4|fh4", "Gran Turismo Sport|gts",
-  "Automobilista 2|ams2", "rFactor 2|rf2", "Le Mans Ultimate|lmu", "Live for Speed|lfs",
-  "Wreckfest", "The Crew Motorfest|crew motorfest", "The Crew 2", "F1 25|f1 2025",
-  "F1 24|f1 2024", "EA Sports WRC|wrc", "DiRT Rally 2.0|dr2 dirt rally", "Richard Burns Rally|rbr",
-  "Project CARS 2|pcars2", "Need for Speed: Most Wanted (2005)|nfsmw most wanted", "Need for Speed: Underground 2|nfsu2", "Need for Speed: Heat|heat",
-  "Burnout Paradise", "MLB The Show 25|mlb the show", "NHL 25|nhl", "EA Sports College Football 25|cfb 25",
-  "Tony Hawk's Pro Skater 1 + 2|thps", "Chess|chess lichess", "Beat Saber", "VRChat|vrc",
-  "Gorilla Tag", "Blade & Sorcery|blade and sorcery", "BONELAB", "BONEWORKS",
-  "Pavlov VR|pavlov", "Rec Room", "Shovel Knight", "Super Meat Boy",
-  "The Stanley Parable|stanley parable", "Limbo", "Inside", "Hotline Miami|hm",
-  "Katana ZERO", "Pizza Tower", "Stray", "GRIS",
-  "Spiritfarer", "A Short Hike", "Dave the Diver", "FTL: Faster Than Light|ftl",
-  "Darkest Dungeon", "Darkest Dungeon II|darkest dungeon 2", "Buckshot Roulette", "Blue Prince",
-  "Megabonk", "Cookie Clicker", "Peglin", "Pummel Party",
-  "Gang Beasts", "Pico Park", "Ultimate Chicken Horse|uch", "Golf With Your Friends",
-  "Rain World", "Crypt of the NecroDancer|necrodancer", "Spelunky 2", "VVVVVV",
-  "Monster Train", "Loop Hero", "Gunfire Reborn", "Pokémon GO|pogo",
-  "Candy Crush Saga|candy crush", "Mobile Legends: Bang Bang|mlbb", "Honor of Kings|hok", "League of Legends: Wild Rift|wild rift",
-  "Call of Duty: Mobile|codm", "PUBG Mobile|pubgm", "Free Fire", "Clash Royale",
-  "Clash of Clans|coc", "Brawl Stars", "Subway Surfers", "Angry Birds",
-  "Plants vs. Zombies|pvz", "Bloons TD 6|btd6", "Tetris", "Super Mario Bros. Wonder|mario wonder",
-  "Mario Kart World", "Donkey Kong Bananza", "Pokémon Legends: Arceus|pla legends arceus", "Pokémon Legends: Z-A|legends za",
-  "Pokémon Sword and Shield|swsh", "Kirby and the Forgotten Land", "Luigi's Mansion 3", "Metroid Prime 4: Beyond|metroid prime 4",
-  "The Legend of Zelda: Ocarina of Time|oot", "The Legend of Zelda: Majora's Mask|majora", "The Legend of Zelda: Echoes of Wisdom", "Pikmin 4",
-  "Fire Emblem Engage", "Super Mario 64|sm64", "Super Smash Bros. Melee|melee", "Paper Mario: The Thousand-Year Door|ttyd",
-  "Grand Theft Auto: San Andreas|gta sa san andreas", "Grand Theft Auto IV|gta 4 gta iv", "Grand Theft Auto: Vice City|gta vc vice city", "Grand Theft Auto III|gta 3",
-  "Red Dead Redemption|rdr1", "Max Payne 3", "Max Payne|max payne 1", "Mafia II: Definitive Edition|mafia 2",
-  "Mafia III: Definitive Edition|mafia 3", "Mafia: The Old Country|old country", "Saints Row IV|sr4", "Saints Row: The Third|sr3",
-  "Hitman: World of Assassination|hitman wola hitman 3", "Hitman: Blood Money|blood money", "Watch Dogs 2", "Sleeping Dogs",
-  "Just Cause 3|jc3", "Assassin's Creed Origins|ac origins", "Assassin's Creed Shadows|ac shadows", "Assassin's Creed IV: Black Flag|ac black flag",
-  "Assassin's Creed: Brotherhood|ac brotherhood", "Assassin's Creed Mirage|ac mirage", "Tomb Raider (2013)|tr 2013", "Rise of the Tomb Raider",
-  "Shadow of the Tomb Raider|sotr", "Uncharted 4: A Thief's End|uncharted 4", "Marvel's Spider-Man 2|spider-man 2", "Marvel's Spider-Man: Miles Morales|miles morales",
-  "Horizon Forbidden West|hfw", "Ghost of Yotei|yotei", "Death Stranding 2: On the Beach|death stranding 2", "Demon's Souls",
-  "Lords of the Fallen", "Remnant II", "Remnant: From the Ashes", "Wo Long: Fallen Dynasty",
-  "Sifu", "Hi-Fi Rush", "Ghostrunner", "Mirror's Edge",
-  "Batman: Arkham City|arkham city", "Batman: Arkham Asylum|arkham asylum", "Star Wars Jedi: Fallen Order|fallen order", "Star Wars Jedi: Survivor|survivor",
-  "Star Wars Battlefront II (2017)|battlefront 2 swbf2", "Star Wars: Knights of the Old Republic|kotor", "Star Wars Outlaws", "A Way Out",
-  "Atomic Heart", "Returnal", "Ratchet & Clank: Rift Apart|rift apart", "Lineage II|l2",
-  "MapleStory", "Tibia", "Ultima Online|uo", "EverQuest|eq",
-  "Star Citizen|sc", "Dark Age of Camelot|daoc", "Neverwinter", "Aion",
-  "Mortal Online 2", "Mortal Kombat 11|mk11", "Soulcalibur VI|sc6", "Killer Instinct",
-  "2XKO", "Rivals of Aether II", "Fatal Fury: City of the Wolves|fatal fury", "Granblue Fantasy Versus: Rising|gbvsr",
-  "Under Night In-Birth II|unist", "Melty Blood: Type Lumina|mbtl", "BlazBlue: Central Fiction", "Tekken 7|t7",
-  "Street Fighter V|sfv", "Street Fighter II|sf2", "The King of Fighters XV|kof15", "Virtua Fighter 5 Ultimate Showdown|vf5",
-  "osu!|osu", "Geometry Dash|gd", "Clone Hero", "Rocksmith 2014",
-  "Gwent: The Witcher Card Game|gwent", "Legends of Runeterra|lor", "Magic: The Gathering Online|mtgo", "Pokémon TCG Live|ptcgl",
+  "Counter-Strike 2|cs2 csgo cs go",
+  "Dota 2",
+  "PUBG: Battlegrounds|pubg",
+  "Grand Theft Auto V|gta 5 gta v",
+  "Grand Theft Auto VI|gta 6 gta vi gta6",
+  "Minecraft",
+  "Fortnite",
+  "Valorant",
+  "League of Legends|lol",
+  "Elden Ring",
+  "Baldur's Gate 3|bg3",
+  "Bodycam",
+  "Cyberpunk 2077",
+  "The Witcher 3: Wild Hunt|witcher 3",
+  "Red Dead Redemption 2|rdr2",
+  "Skyrim|elder scrolls v",
+  "Stardew Valley",
+  "Terraria",
+  "Hollow Knight",
+  "Hades",
+  "Marvel Rivals",
+  "Battlefield 6|bf6",
+  "Delta Force",
+  "Helldivers 2",
+  "Apex Legends|apex",
+  "Tom Clancy's Rainbow Six Siege X|rainbow six siege r6 siege x",
+  "Rust",
+  "Banana",
+  "Bongo Cat",
+  "Escape from Duckov|duckov",
+  "Elden Ring Nightreign",
+  "Stellar Blade",
+  "Black Myth: Wukong|wukong",
+  "Palworld",
+  "Lethal Company",
+  "Rocket League",
+  "Among Us",
+  "Call of Duty|cod",
+  "The Sims|sims",
+  "Portal 2",
+  "Roblox",
+  "Genshin Impact|genshin",
+  "Clair Obscur: Expedition 33|expedition 33",
+  "Hearts of Iron IV|hoi4 hoi 4",
+  "Hearts of Iron III|hoi3",
+  "Europa Universalis IV|eu4",
+  "Europa Universalis V|eu5",
+  "Crusader Kings III|ck3",
+  "Crusader Kings II|ck2",
+  "Victoria 3|vic3",
+  "Victoria 2|vic2",
+  "Stellaris",
+  "Imperator: Rome",
+  "Total War: Warhammer III|tww3",
+  "Total War: Warhammer II|tww2",
+  "Total War: Rome II",
+  "Total War: Shogun 2",
+  "Total War: Three Kingdoms",
+  "Medieval II: Total War|medieval 2",
+  "Rome: Total War",
+  "Sid Meier's Civilization VI|civ6 civ 6",
+  "Sid Meier's Civilization VII|civ7 civ 7",
+  "Sid Meier's Civilization V|civ5 civ 5",
+  "Age of Empires II|aoe2",
+  "Age of Empires IV|aoe4",
+  "Age of Mythology",
+  "StarCraft II|sc2",
+  "Company of Heroes 3",
+  "Mount & Blade II: Bannerlord|bannerlord",
+  "Mount & Blade: Warband|warband",
+  "Steel Division 2",
+  "Wargame: Red Dragon",
+  "Command: Modern Operations|cmo",
+  "Panzer Corps 2",
+  "Gates of Hell: Ostfront",
+  "Men of War: Assault Squad 2",
+  "Supreme Commander: Forged Alliance|supcom faf",
+  "Sins of a Solar Empire",
+  "Endless Space 2",
+  "Distant Worlds 2",
+  "Aurora 4X",
+  "Anno 1800",
+  "Cities: Skylines",
+  "Cities: Skylines II",
+  "Transport Fever 2",
+  "Factorio",
+  "Satisfactory",
+  "Dyson Sphere Program",
+  "Oxygen Not Included|oni",
+  "RimWorld",
+  "Dwarf Fortress",
+  "Kenshi",
+  "Project Zomboid",
+  "Kerbal Space Program|ksp",
+  "Space Engineers",
+  "Elite Dangerous",
+  "No Man's Sky",
+  "EVE Online",
+  "X4: Foundations|x4",
+  "Stationeers",
+  "Frostpunk",
+  "Frostpunk 2",
+  "Manor Lords",
+  "Timberborn",
+  "Going Medieval",
+  "Prison Architect",
+  "Planet Zoo",
+  "Planet Coaster",
+  "Football Manager 26|fm fm26 football manager",
+  "Out of the Park Baseball|ootp",
+  "Battle Brothers",
+  "Northgard",
+  "They Are Billions",
+  "Mechabellum",
+  "Wardogs",
+  "Warhammer 40,000: Dawn of War|dow",
+  "Warhammer 40,000: Space Marine 2|space marine 2",
+  "Warhammer 40,000: Darktide|darktide",
+  "Warhammer 40,000: Rogue Trader",
+  "Warhammer: Vermintide 2",
+  "BattleTech",
+  "XCOM 2",
+  "XCOM: Enemy Unknown",
+  "Into the Breach",
+  "Slay the Spire",
+  "Slay the Spire 2",
+  "Balatro",
+  "Vampire Survivors",
+  "Risk of Rain 2",
+  "Dead Cells",
+  "Noita",
+  "The Binding of Isaac: Rebirth|isaac tboi",
+  "Enter the Gungeon",
+  "Cult of the Lamb",
+  "Brotato",
+  "Hades II",
+  "Arma 3",
+  "Arma Reforger",
+  "Squad",
+  "Hell Let Loose",
+  "Squad 44|post scriptum ps",
+  "War Thunder",
+  "World of Tanks|wot",
+  "World of Warships|wows",
+  "DCS World|dcs",
+  "IL-2 Sturmovik: Great Battles",
+  "Foxhole",
+  "Escape from Tarkov|tarkov eft",
+  "Insurgency: Sandstorm",
+  "Ready or Not",
+  "Hunt: Showdown 1896|hunt showdown",
+  "Payday 3",
+  "Payday 2",
+  "Deep Rock Galactic|drg",
+  "Killing Floor 2",
+  "Left 4 Dead 2|l4d2",
+  "Team Fortress 2|tf2",
+  "Garry's Mod|gmod",
+  "Counter-Strike 1.6|cs 1.6",
+  "Half-Life 2",
+  "Half-Life: Alyx",
+  "Titanfall 2",
+  "Halo: The Master Chief Collection|halo mcc",
+  "Halo Infinite",
+  "Battlefield 1",
+  "Battlefield V|bf5",
+  "Battlefield 4|bf4",
+  "Battlefield 3|bf3",
+  "Battlefield 2042",
+  "Call of Duty: Warzone|warzone",
+  "Call of Duty: Black Ops 6|bo6",
+  "Call of Duty: Modern Warfare III|mw3",
+  "Overwatch|overwatch 2 ow ow2",
+  "Quake Champions",
+  "DOOM Eternal",
+  "DOOM (2016)",
+  "Ultrakill",
+  "Arc Raiders",
+  "Deadlock",
+  "Smite 2",
+  "Heroes of the Storm",
+  "Hearthstone",
+  "Marvel Snap",
+  "Magic: The Gathering Arena|mtg arena",
+  "Yu-Gi-Oh! Master Duel",
+  "Teamfight Tactics|tft",
+  "Honkai: Star Rail|hsr",
+  "Zenless Zone Zero|zzz",
+  "Wuthering Waves",
+  "Fallout 4",
+  "Fallout: New Vegas|fnv",
+  "Fallout 3",
+  "Starfield",
+  "The Elder Scrolls IV: Oblivion Remastered|oblivion",
+  "The Elder Scrolls III: Morrowind|morrowind",
+  "Mass Effect Legendary Edition|mass effect",
+  "Dragon Age: Origins",
+  "Dragon Age: Inquisition",
+  "Kingdom Come: Deliverance",
+  "Kingdom Come: Deliverance II|kcd2",
+  "Pillars of Eternity",
+  "Divinity: Original Sin 2|dos2",
+  "Pathfinder: Wrath of the Righteous",
+  "Wasteland 3",
+  "Disco Elysium",
+  "Planescape: Torment",
+  "Pathologic 2",
+  "Persona 5 Royal|p5r",
+  "Final Fantasy VII Remake|ff7",
+  "Final Fantasy XIV|ffxiv ff14",
+  "Hogwarts Legacy",
+  "Monster Hunter: World|mhw",
+  "Monster Hunter Wilds",
+  "Monster Hunter Rise",
+  "Dark Souls III|ds3",
+  "Dark Souls: Remastered|ds1",
+  "Dark Souls II|ds2",
+  "Sekiro: Shadows Die Twice|sekiro",
+  "Bloodborne",
+  "Lies of P",
+  "Nioh 2",
+  "Ghost of Tsushima",
+  "God of War",
+  "God of War Ragnarök",
+  "Horizon Zero Dawn",
+  "Marvel's Spider-Man Remastered|spider-man",
+  "Batman: Arkham Knight",
+  "Devil May Cry 5|dmc5",
+  "Resident Evil 4",
+  "Resident Evil Village",
+  "Silent Hill 2",
+  "Dead Space",
+  "Alan Wake 2",
+  "Control",
+  "Metal Gear Solid V",
+  "Death Stranding",
+  "The Last of Us Part I",
+  "The Last of Us Part II",
+  "Assassin's Creed Valhalla|ac valhalla",
+  "Assassin's Creed Odyssey",
+  "Assassin's Creed II",
+  "Far Cry 3",
+  "Mafia: Definitive Edition",
+  "Outer Wilds",
+  "Subnautica",
+  "The Forest",
+  "Sons of the Forest",
+  "Valheim",
+  "Green Hell",
+  "ARK: Survival Evolved|ark",
+  "DayZ",
+  "7 Days to Die",
+  "Conan Exiles",
+  "V Rising",
+  "Enshrouded",
+  "Grounded",
+  "Don't Starve Together",
+  "Raft",
+  "Phasmophobia",
+  "Sea of Thieves",
+  "Destiny 2",
+  "Warframe",
+  "Path of Exile|poe",
+  "Path of Exile 2|poe2",
+  "Diablo IV|d4",
+  "Diablo II: Resurrected",
+  "Last Epoch",
+  "Lost Ark",
+  "New World",
+  "World of Warcraft|wow",
+  "Guild Wars 2|gw2",
+  "Old School RuneScape|osrs",
+  "RuneScape 3",
+  "The Elder Scrolls Online|eso",
+  "Black Desert",
+  "Albion Online",
+  "Star Wars: The Old Republic|swtor",
+  "Dune: Awakening",
+  "Throne and Liberty",
+  "EA Sports FC|fifa fc",
+  "eFootball",
+  "NBA 2K",
+  "Madden NFL",
+  "Gran Turismo 7",
+  "Forza Horizon 5|fh5",
+  "Forza Motorsport",
+  "Assetto Corsa",
+  "Assetto Corsa Competizione|acc",
+  "iRacing",
+  "Trackmania",
+  "BeamNG.drive|beamng",
+  "Need for Speed Unbound",
+  "Euro Truck Simulator 2|ets2",
+  "American Truck Simulator|ats",
+  "Microsoft Flight Simulator 2024|msfs msfs2024 flight simulator 2020",
+  "X-Plane 12",
+  "Farming Simulator",
+  "Train Sim World",
+  "PowerWash Simulator",
+  "House Flipper",
+  "Fall Guys",
+  "Chivalry 2",
+  "Mordhau",
+  "For Honor",
+  "Street Fighter 6|sf6",
+  "Tekken 8",
+  "Mortal Kombat 1|mk1",
+  "Guilty Gear Strive",
+  "Dragon Ball FighterZ",
+  "Super Smash Bros. Ultimate|smash",
+  "The Legend of Zelda: Breath of the Wild|botw",
+  "The Legend of Zelda: Tears of the Kingdom|totk",
+  "Super Mario Odyssey",
+  "Mario Kart 8 Deluxe",
+  "Animal Crossing: New Horizons|acnh",
+  "Pokémon Scarlet and Violet|pokemon",
+  "Splatoon 3",
+  "Metroid Dread",
+  "Fire Emblem: Three Houses",
+  "Celeste",
+  "Undertale",
+  "Deltarune",
+  "Cuphead",
+  "Ori and the Blind Forest",
+  "Inscryption",
+  "Return of the Obra Dinn",
+  "Papers, Please",
+  "Baba Is You",
+  "Hollow Knight: Silksong|silksong",
+  "Untitled Goose Game",
+  "Human: Fall Flat",
+  "Overcooked! 2",
+  "It Takes Two",
+  "Split Fiction",
+  "Teardown",
+  "Content Warning",
+  "R.E.P.O.|repo",
+  "Peak",
+  "Schedule I",
+  "S.T.A.L.K.E.R.: Shadow of Chernobyl|stalker soc shadow of chernobyl",
+  "S.T.A.L.K.E.R.: Clear Sky|stalker clear sky",
+  "S.T.A.L.K.E.R.: Call of Pripyat|stalker call of pripyat cop",
+  "S.T.A.L.K.E.R. 2: Heart of Chornobyl|stalker 2 stalker2 chernobyl",
+  "S.T.A.L.K.E.R. Anomaly|stalker anomaly",
+  "Metro 2033|metro",
+  "Metro: Last Light|metro ll",
+  "Metro Exodus|metro",
+  "Counter-Strike: Source|css cs source",
+  "Half-Life|hl1 half life 1",
+  "Portal|portal 1",
+  "Left 4 Dead|l4d",
+  "Call of Duty 4: Modern Warfare|cod4 mw1 modern warfare",
+  "Call of Duty: Modern Warfare 2|mw2",
+  "Call of Duty: Black Ops|bo1",
+  "Call of Duty: Black Ops II|bo2",
+  "Call of Duty: Black Ops III|bo3",
+  "Call of Duty: Black Ops Cold War|bocw cold war",
+  "Call of Duty: Vanguard|vanguard",
+  "Battlefield: Bad Company 2|bfbc2 bad company 2",
+  "Battlefield Hardline|bfh",
+  "Rising Storm 2: Vietnam|rs2 vietnam",
+  "Red Orchestra 2: Heroes of Stalingrad|ro2",
+  "Day of Defeat: Source|dods",
+  "Gray Zone Warfare|gzw",
+  "Ground Branch",
+  "Sniper Elite 5",
+  "Sniper Elite 4",
+  "The Finals",
+  "Splitgate",
+  "Paladins",
+  "Brawlhalla",
+  "Crysis",
+  "Far Cry 2",
+  "Far Cry 5",
+  "Far Cry 6",
+  "Borderlands 2|bl2",
+  "Borderlands 3|bl3",
+  "Borderlands 4|bl4",
+  "Tom Clancy's The Division 2|division 2",
+  "Tom Clancy's The Division|division 1",
+  "Ghost Recon: Wildlands|wildlands",
+  "Ghost Recon: Breakpoint|breakpoint",
+  "Quake (1996)|quake 1",
+  "Quake III Arena|q3 quake 3",
+  "Unreal Tournament|ut99 ut2004 ut",
+  "Serious Sam 4",
+  "Duke Nukem 3D",
+  "Wolfenstein: The New Order",
+  "Wolfenstein II: The New Colossus|wolfenstein 2",
+  "DOOM (1993)|doom 1 classic doom",
+  "Halo: Combat Evolved|halo ce",
+  "Dead by Daylight|dbd",
+  "Friday the 13th: The Game|f13",
+  "The Texas Chain Saw Massacre",
+  "Resident Evil 2 (2019)|re2 re2 remake",
+  "Resident Evil 3 (2020)|re3",
+  "Resident Evil 7: Biohazard|re7",
+  "Resident Evil Requiem|re9 requiem",
+  "Silent Hill f",
+  "Amnesia: The Dark Descent|amnesia",
+  "SOMA",
+  "Outlast",
+  "Alien: Isolation|alien isolation",
+  "Five Nights at Freddy's|fnaf",
+  "Little Nightmares II|ln2",
+  "The Evil Within",
+  "Devour",
+  "Pacific Drive",
+  "Dying Light|dl1",
+  "Dying Light 2|dl2",
+  "Dead Island 2",
+  "Back 4 Blood|b4b",
+  "World War Z",
+  "Days Gone",
+  "State of Decay 2|sod2",
+  "The Callisto Protocol",
+  "The Witcher 2: Assassins of Kings|witcher 2",
+  "The Witcher|witcher 1",
+  "Mass Effect 2|me2",
+  "Mass Effect 3|me3",
+  "Mass Effect: Andromeda|andromeda",
+  "Dragon's Dogma 2|dd2",
+  "Dragon's Dogma: Dark Arisen|dd1",
+  "Baldur's Gate II: Enhanced Edition|bg2",
+  "Icewind Dale",
+  "Neverwinter Nights|nwn",
+  "Vampire: The Masquerade - Bloodlines|vtmb bloodlines",
+  "Deus Ex",
+  "Deus Ex: Human Revolution|dxhr",
+  "System Shock",
+  "Prey (2017)|prey",
+  "Dishonored",
+  "Dishonored 2",
+  "Thief",
+  "Gothic II|gothic 2",
+  "Risen",
+  "The Outer Worlds|outer worlds",
+  "Avowed",
+  "GreedFall",
+  "ELEX",
+  "Tyranny",
+  "Pillars of Eternity II: Deadfire|deadfire pillars 2",
+  "Torchlight II",
+  "Grim Dawn",
+  "Titan Quest",
+  "Diablo III|d3",
+  "Dragon Quest XI|dq11",
+  "Persona 4 Golden|p4g",
+  "Persona 3 Reload|p3r",
+  "Final Fantasy X|ff10",
+  "Final Fantasy XVI|ff16",
+  "Final Fantasy VII Rebirth|ff7 rebirth",
+  "Xenoblade Chronicles 3",
+  "NieR: Automata|nier",
+  "Yakuza 0|yakuza zero",
+  "Like a Dragon: Infinite Wealth",
+  "Tales of Arise",
+  "Octopath Traveler II",
+  "Dragon Age: The Veilguard|veilguard",
+  "Dragon Age II|da2",
+  "Fallout 76|fo76",
+  "Fallout Shelter",
+  "Divinity: Original Sin|dos1",
+  "Wasteland 2",
+  "Pathfinder: Kingmaker|kingmaker",
+  "Solasta",
+  "Warhammer 40,000: Mechanicus|mechanicus",
+  "Warhammer 40,000: Boltgun|boltgun",
+  "Warhammer 40,000: Gladius - Relics of War|gladius",
+  "Warhammer 40,000: Space Marine|space marine 1",
+  "Age of Empires III|aoe3",
+  "Warcraft III: Reforged|wc3 warcraft 3",
+  "StarCraft: Brood War|sc1 bw broodwar",
+  "Command & Conquer: Red Alert 2|ra2",
+  "Command & Conquer: Generals - Zero Hour|cnc generals zh",
+  "Command & Conquer: Tiberian Sun|ts",
+  "Sid Meier's Civilization IV|civ4 civ 4",
+  "Humankind",
+  "Endless Legend",
+  "Total War: Attila",
+  "Total War: Warhammer|tww1",
+  "Total War: Empire",
+  "Stronghold Crusader|sh crusader",
+  "Cossacks 3",
+  "Rise of Nations",
+  "Battle for Wesnoth|wesnoth",
+  "Songs of Conquest",
+  "Heroes of Might and Magic III|homm3 heroes 3",
+  "Heroes of Might and Magic V|homm5",
+  "Dominions 6|dom6",
+  "Old World",
+  "Field of Glory II|fog2",
+  "Unity of Command II",
+  "Gary Grigsby's War in the East|war in the east",
+  "Broken Arrow",
+  "Sudden Strike 4",
+  "Anno 1404",
+  "Tropico 6",
+  "Tropico 4",
+  "Beyond All Reason|bar",
+  "Warhammer 40,000: Dawn of War II|dow2",
+  "Company of Heroes 2|coh2",
+  "Company of Heroes",
+  "Europa Universalis III|eu3",
+  "Age of Wonders 4|aow4",
+  "Age of Wonders III|aow3",
+  "Master of Orion II|moo2",
+  "Galactic Civilizations III|galciv3",
+  "Homeworld 3",
+  "The Sims 4|sims 4",
+  "The Sims 3|sims 3",
+  "The Sims 2|sims 2",
+  "SimCity 4",
+  "Two Point Hospital",
+  "Two Point Campus",
+  "Jurassic World Evolution 2",
+  "Parkitect",
+  "RollerCoaster Tycoon 3|rct3",
+  "Shapez 2",
+  "Mindustry",
+  "Captain of Industry",
+  "Foundation",
+  "Banished",
+  "Against the Storm",
+  "Farthest Frontier",
+  "Surviving Mars",
+  "OpenTTD|ottd",
+  "Coral Island",
+  "Disney Dreamlight Valley|dreamlight",
+  "My Time at Portia",
+  "Slime Rancher",
+  "Slime Rancher 2",
+  "Core Keeper",
+  "Don't Starve",
+  "Starbound",
+  "The Long Dark|tld",
+  "Stranded Deep",
+  "Astroneer",
+  "Vintage Story",
+  "Scrap Mechanic",
+  "Besiege",
+  "Medieval Dynasty",
+  "Bellwright",
+  "Soulmask",
+  "Abiotic Factor",
+  "Once Human",
+  "Icarus",
+  "Barotrauma",
+  "Cataclysm: Dark Days Ahead|cdda",
+  "Subnautica: Below Zero|below zero",
+  "ARK: Survival Ascended|asa",
+  "Dark and Darker|dad",
+  "Forza Horizon 4|fh4",
+  "Gran Turismo Sport|gts",
+  "Automobilista 2|ams2",
+  "rFactor 2|rf2",
+  "Le Mans Ultimate|lmu",
+  "Live for Speed|lfs",
+  "Wreckfest",
+  "The Crew Motorfest|crew motorfest",
+  "The Crew 2",
+  "F1 25|f1 2025",
+  "F1 24|f1 2024",
+  "EA Sports WRC|wrc",
+  "DiRT Rally 2.0|dr2 dirt rally",
+  "Richard Burns Rally|rbr",
+  "Project CARS 2|pcars2",
+  "Need for Speed: Most Wanted (2005)|nfsmw most wanted",
+  "Need for Speed: Underground 2|nfsu2",
+  "Need for Speed: Heat|heat",
+  "Burnout Paradise",
+  "MLB The Show 25|mlb the show",
+  "NHL 25|nhl",
+  "EA Sports College Football 25|cfb 25",
+  "Tony Hawk's Pro Skater 1 + 2|thps",
+  "Chess|chess lichess",
+  "Beat Saber",
+  "VRChat|vrc",
+  "Gorilla Tag",
+  "Blade & Sorcery|blade and sorcery",
+  "BONELAB",
+  "BONEWORKS",
+  "Pavlov VR|pavlov",
+  "Rec Room",
+  "Shovel Knight",
+  "Super Meat Boy",
+  "The Stanley Parable|stanley parable",
+  "Limbo",
+  "Inside",
+  "Hotline Miami|hm",
+  "Katana ZERO",
+  "Pizza Tower",
+  "Stray",
+  "GRIS",
+  "Spiritfarer",
+  "A Short Hike",
+  "Dave the Diver",
+  "FTL: Faster Than Light|ftl",
+  "Darkest Dungeon",
+  "Darkest Dungeon II|darkest dungeon 2",
+  "Buckshot Roulette",
+  "Blue Prince",
+  "Megabonk",
+  "Cookie Clicker",
+  "Peglin",
+  "Pummel Party",
+  "Gang Beasts",
+  "Pico Park",
+  "Ultimate Chicken Horse|uch",
+  "Golf With Your Friends",
+  "Rain World",
+  "Crypt of the NecroDancer|necrodancer",
+  "Spelunky 2",
+  "VVVVVV",
+  "Monster Train",
+  "Loop Hero",
+  "Gunfire Reborn",
+  "Pokémon GO|pogo",
+  "Candy Crush Saga|candy crush",
+  "Mobile Legends: Bang Bang|mlbb",
+  "Honor of Kings|hok",
+  "League of Legends: Wild Rift|wild rift",
+  "Call of Duty: Mobile|codm",
+  "PUBG Mobile|pubgm",
+  "Free Fire",
+  "Clash Royale",
+  "Clash of Clans|coc",
+  "Brawl Stars",
+  "Subway Surfers",
+  "Angry Birds",
+  "Plants vs. Zombies|pvz",
+  "Bloons TD 6|btd6",
+  "Tetris",
+  "Super Mario Bros. Wonder|mario wonder",
+  "Mario Kart World",
+  "Donkey Kong Bananza",
+  "Pokémon Legends: Arceus|pla legends arceus",
+  "Pokémon Legends: Z-A|legends za",
+  "Pokémon Sword and Shield|swsh",
+  "Kirby and the Forgotten Land",
+  "Luigi's Mansion 3",
+  "Metroid Prime 4: Beyond|metroid prime 4",
+  "The Legend of Zelda: Ocarina of Time|oot",
+  "The Legend of Zelda: Majora's Mask|majora",
+  "The Legend of Zelda: Echoes of Wisdom",
+  "Pikmin 4",
+  "Fire Emblem Engage",
+  "Super Mario 64|sm64",
+  "Super Smash Bros. Melee|melee",
+  "Paper Mario: The Thousand-Year Door|ttyd",
+  "Grand Theft Auto: San Andreas|gta sa san andreas",
+  "Grand Theft Auto IV|gta 4 gta iv",
+  "Grand Theft Auto: Vice City|gta vc vice city",
+  "Grand Theft Auto III|gta 3",
+  "Red Dead Redemption|rdr1",
+  "Max Payne 3",
+  "Max Payne|max payne 1",
+  "Mafia II: Definitive Edition|mafia 2",
+  "Mafia III: Definitive Edition|mafia 3",
+  "Mafia: The Old Country|old country",
+  "Saints Row IV|sr4",
+  "Saints Row: The Third|sr3",
+  "Hitman: World of Assassination|hitman wola hitman 3",
+  "Hitman: Blood Money|blood money",
+  "Watch Dogs 2",
+  "Sleeping Dogs",
+  "Just Cause 3|jc3",
+  "Assassin's Creed Origins|ac origins",
+  "Assassin's Creed Shadows|ac shadows",
+  "Assassin's Creed IV: Black Flag|ac black flag",
+  "Assassin's Creed: Brotherhood|ac brotherhood",
+  "Assassin's Creed Mirage|ac mirage",
+  "Tomb Raider (2013)|tr 2013",
+  "Rise of the Tomb Raider",
+  "Shadow of the Tomb Raider|sotr",
+  "Uncharted 4: A Thief's End|uncharted 4",
+  "Marvel's Spider-Man 2|spider-man 2",
+  "Marvel's Spider-Man: Miles Morales|miles morales",
+  "Horizon Forbidden West|hfw",
+  "Ghost of Yotei|yotei",
+  "Death Stranding 2: On the Beach|death stranding 2",
+  "Demon's Souls",
+  "Lords of the Fallen",
+  "Remnant II",
+  "Remnant: From the Ashes",
+  "Wo Long: Fallen Dynasty",
+  "Sifu",
+  "Hi-Fi Rush",
+  "Ghostrunner",
+  "Mirror's Edge",
+  "Batman: Arkham City|arkham city",
+  "Batman: Arkham Asylum|arkham asylum",
+  "Star Wars Jedi: Fallen Order|fallen order",
+  "Star Wars Jedi: Survivor|survivor",
+  "Star Wars Battlefront II (2017)|battlefront 2 swbf2",
+  "Star Wars: Knights of the Old Republic|kotor",
+  "Star Wars Outlaws",
+  "A Way Out",
+  "Atomic Heart",
+  "Returnal",
+  "Ratchet & Clank: Rift Apart|rift apart",
+  "Lineage II|l2",
+  "MapleStory",
+  "Tibia",
+  "Ultima Online|uo",
+  "EverQuest|eq",
+  "Star Citizen|sc",
+  "Dark Age of Camelot|daoc",
+  "Neverwinter",
+  "Aion",
+  "Mortal Online 2",
+  "Mortal Kombat 11|mk11",
+  "Soulcalibur VI|sc6",
+  "Killer Instinct",
+  "2XKO",
+  "Rivals of Aether II",
+  "Fatal Fury: City of the Wolves|fatal fury",
+  "Granblue Fantasy Versus: Rising|gbvsr",
+  "Under Night In-Birth II|unist",
+  "Melty Blood: Type Lumina|mbtl",
+  "BlazBlue: Central Fiction",
+  "Tekken 7|t7",
+  "Street Fighter V|sfv",
+  "Street Fighter II|sf2",
+  "The King of Fighters XV|kof15",
+  "Virtua Fighter 5 Ultimate Showdown|vf5",
+  "osu!|osu",
+  "Geometry Dash|gd",
+  "Clone Hero",
+  "Rocksmith 2014",
+  "Gwent: The Witcher Card Game|gwent",
+  "Legends of Runeterra|lor",
+  "Magic: The Gathering Online|mtgo",
+  "Pokémon TCG Live|ptcgl",
+  "Risk|risk global domination board game",
+  "Call of Duty: Black Ops 7|bo7",
+  "Splitgate 2",
+  "DOOM: The Dark Ages|doom dark ages",
+  "The Outer Worlds 2",
+  "Monopoly|monopoly plus",
+  "Catan|catan universe settlers of catan",
+  "Ticket to Ride",
+  "Carcassonne",
+  "Terraforming Mars",
+  "Twilight Struggle",
+  "Gloomhaven",
+  "Wingspan",
+  "Scythe",
+  "Root",
+  "Brass: Birmingham",
+  "Diplomacy",
+  "Backgammon",
+  "Scrabble",
+  "Uno",
+  "Cluedo|clue",
+  "Dungeons & Dragons|dnd d&d",
+  "Pandemic",
+  "Axis & Allies",
+  "Stratego",
+  "Darkest Hour: A Hearts of Iron Game|darkest hour",
+  "Making History II: The War of the World",
+  "Empire Earth",
+  "Master of Orion",
+  "Galactic Civilizations IV|galciv4",
+  "Millennia",
+  "Unciv",
+  "Hegemony III: Clash of the Ancients",
+  "Napoleon: Total War",
+  "Total War: Pharaoh",
+  "Sid Meier's Alpha Centauri|alpha centauri",
+  "Sid Meier's Pirates!",
+  "Port Royale 4",
+  "Railway Empire 2",
+  "Workers & Resources: Soviet Republic",
+  "War in the East 2",
+  "Combat Mission: Black Sea|cm black sea",
+  "Close Combat: The Bloody First",
+  "Graviteam Tactics: Mius-Front",
+  "Armored Brigade",
+  "Regiments",
+  "WARNO|warno wargame",
+  "Sea Power: Naval Combat in the Missile Age|sea power",
+  "Cold Waters",
+  "Silent Hunter 5",
+  "Ultimate Admiral: Dreadnoughts",
+  "Rule the Waves 3",
+  "Naval Action",
+  "Terra Invicta",
+  "Offworld Trading Company",
+  "Ixion",
+  "Dorfromantik",
+  "Mini Metro",
+  "Big Ambitions",
+  "Software Inc.",
+  "Game Dev Tycoon",
+  "RollerCoaster Tycoon 2|rct2",
+  "Opus Magnum",
+  "TIS-100",
+  "Shenzhen I/O",
+  "Human Resource Machine",
+  "Stephen's Sausage Roll",
+  "The Witness",
+  "Antichamber",
+  "Myst",
+  "The Talos Principle",
+  "ARMA 2: Operation Arrowhead|arma 2",
+  "Red Orchestra 2",
+  "Verdun",
+  "Isonzo",
+  "Tannenberg",
+  "Day of Infamy",
+  "Battlefield 1942",
+  "Call of Duty: Modern Warfare 2 (2009)|mw2 2009",
+  "Medal of Honor",
+  "Return to Castle Wolfenstein",
+  "Unreal Tournament 2004|ut2004",
+  "Quake",
+  "Destiny",
+  "Titanfall",
+  "Tom Clancy's Ghost Recon Wildlands",
+  "SCUM",
+  "Predecessor",
+  "Rivals of Aether",
+  "Ragnarok Online",
+  "Dungeon Fighter Online|dfo",
+  "Blade & Soul",
+  "Wordle",
+  "Flappy Bird",
+  "2048",
+  "Minesweeper",
+  "Solitaire",
+  "Pac-Man",
+  "Space Invaders",
+  "Pong",
+  "Snake",
+  "Super Mario Bros.|smb mario",
+  "Sonic the Hedgehog|sonic",
+  "Pokémon Red and Blue|pokemon red blue",
+  "Pokémon Gold and Silver|pokemon gold silver",
+  "The Legend of Zelda: A Link to the Past|alttp",
+  "Super Metroid",
+  "Castlevania: Symphony of the Night|sotn",
+  "Metroid Prime",
+  "Kirby",
+  "Donkey Kong Country",
+  "Final Fantasy VII|ff7",
+  "Chrono Trigger",
+  "EarthBound",
+  "GoldenEye 007",
+  "Banjo-Kazooie",
+  "Crash Bandicoot",
+  "Spyro the Dragon",
+  "Metal Gear Solid",
+  "Silent Hill",
+  "Bully",
+  "skate.",
+  "Final Fantasy IX|ff9",
+  "Dragon Quest XI S|dq11",
+  "The Legend of Heroes: Trails of Cold Steel|trails cold steel",
+  "Armored Core VI: Fires of Rubicon|ac6",
+  "Kingdom Hearts III",
+  "Metaphor: ReFantazio",
+  "Palia",
+  "Fallout 2",
+  "Fallout",
+  "Thief Gold",
+  "BioShock",
+  "BioShock Infinite",
+  "Star Wars: Squadrons",
+  "Pentiment",
+  "Gothic",
+  "Vampire: The Masquerade – Bloodlines 2",
+  "The Elder Scrolls II: Daggerfall|daggerfall",
+  "Diablo II|d2",
+  "Unturned",
+  "This War of Mine",
+  "Empyrion: Galactic Survival",
+  "Avorion",
+  "Eco",
+  "Kerbal Space Program 2|ksp2",
+  "Firewatch",
+  "Gone Home",
+  "What Remains of Edith Finch",
+  "Life is Strange",
+  "The Walking Dead",
+  "The Wolf Among Us",
+  "Detroit: Become Human",
+  "Oxenfree",
+  "Kentucky Route Zero",
+  "Night in the Woods",
+  "To the Moon",
+  "OMORI",
+  "Superhot",
+  "Little Nightmares",
+  "Journey",
+  "Sable",
+  "Hyper Light Drifter",
+  "Ori and the Will of the Wisps",
+  "Wildfrost",
+  "Dicey Dungeons",
+  "Visage",
+  "Doki Doki Literature Club|ddlc",
+  "Steins;Gate",
+  "Danganronpa: Trigger Happy Havoc",
+  "Ace Attorney Trilogy|phoenix wright",
+  "Zero Escape",
+  "Universal Paperclips",
+  "Krunker",
+  "Stick Fight",
+  "The Jackbox Party Pack|jackbox",
+  "Keep Talking and Nobody Explodes",
+  "Town of Salem",
+  "Project Winter",
+  "Goose Goose Duck",
+  "Surgeon Simulator",
+  "Goat Simulator",
+  "Job Simulator",
+  "Cooking Simulator",
+  "Bus Simulator",
+  "Car Mechanic Simulator",
+  "Hardspace: Shipbreaker",
+  "Unpacking",
+  "Coffee Talk",
+  "Fae Farm",
+  "LEGO Star Wars: The Skywalker Saga",
+  "Hello Kitty Island Adventure",
+  "EA Sports F1|f1 f1 25 formula 1",
+  "F1 Manager",
+  "Session: Skate Sim",
+  "OlliOlli World",
+  "Top Spin 5",
+  "NHL|nhl 25 nhl 26",
+  "EA Sports College Football|college football cfb",
+  "WWE 2K|wwe 2k25",
+  "Undisputed",
+  "UFC|ea sports ufc ufc 5",
+  "Pro Evolution Soccer|pes",
+  "Pro Cycling Manager",
+  "PGA Tour 2K|pga 2k golf",
+  "Golf It!",
 ];
+
 const norm = text => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-const GAMES = RAW_GAMES.map(raw => { const [name, aliases = ""] = raw.split("|"); return { name, key: norm(name + " " + aliases) }; });
-// Pretend users, standing in for the database of real profiles
+const GAMES = (typeof RAW_GAMES === "undefined" ? [] : RAW_GAMES).map(raw => { const [name, aliases = ""] = raw.split("|"); return { name, key: norm(name + " " + aliases) }; });
+
+// Pretend people for the demo, used only while there is no Supabase key
 const USERS = [
   { name:"retro_wolf", loves:["Fortnite","Skyrim"], hates:["Elden Ring","Portal 2","Minecraft"] },
   { name:"tea_goblin", loves:["The Sims","Elden Ring"], hates:["Call of Duty","Stardew Valley"] },
   { name:"nightbus42", loves:["Valorant","Call of Duty","Minecraft"], hates:["The Sims","Grand Theft Auto VI"] }
 ];
 
-// Everything the visitor owns is saved in the browser (localStorage), so it survives a refresh
+// What the visitor owns is kept in the browser too (localStorage), so a refresh never loses it
 const KEY = "clash-v1";
 let data = { me:{ name:"", avatar:"", loves:[], hates:[], adult:false, debate:false, email:"" }, convos:{}, blocked:[] };
 try { const old = JSON.parse(localStorage.getItem(KEY)); if (old) data = old; } catch (e) {}
 const me = data.me;
 data.reports ||= [];
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} };
 
+let LIVE = false;                 // true once we are connected to Supabase
+let sb = null, uid = null;        // the Supabase client and this visitor's id
+const live = { blocked: [], convoId: null, channel: null };
 let mode = "opposites";
 let partner = null;
+let chatLog = [];
 let turn = 0;
+let syncTimer = null;
 
 // ---- Small helpers ----
 const $ = id => document.getElementById(id);
@@ -384,6 +1157,50 @@ function el(tag, text, className) {
   return e;
 }
 const ready = () => me.name.trim() && me.adult && me.loves.length + me.hates.length > 0;
+function notice(text) {
+  $("notice").textContent = text;
+  $("notice").hidden = !text;
+  if (text) window.scrollTo(0, 0);
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+  clearTimeout(syncTimer);
+  if (LIVE) syncTimer = setTimeout(syncProfile, 800);   // saves the profile to Supabase shortly after a change
+}
+
+// ---- Connecting to Supabase ----
+async function connect() {
+  if (!SUPABASE_KEY || !window.supabase) return;
+  try {
+    sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let { data: { session } } = await sb.auth.getSession();
+    if (!session) {                                   // new visitors get a guest session
+      const { data: guest, error } = await sb.auth.signInAnonymously();
+      if (error) throw error;
+      session = guest.session;
+    }
+    uid = session.user.id;
+    me.email = session.user.email || "";
+    const { data: row } = await sb.from("profiles").select("*").eq("id", uid).maybeSingle();
+    if (row) Object.assign(me, { name: row.username, avatar: row.avatar_url || "", loves: row.loves, hates: row.hates, debate: row.open_to_debate, adult: row.adult_confirmed });
+    const { data: blocks } = await sb.from("blocks").select("blocked");
+    live.blocked = (blocks || []).map(b => b.blocked);
+    LIVE = true;
+  } catch (e) {
+    notice("Could not connect (" + e.message + "), so this is the demo.");
+  }
+}
+// Saves the profile row. Returns a problem message, or "" when all is well.
+async function syncProfile() {
+  if (!LIVE || me.name.trim().length < 2) return "";
+  if (me.adult && !me.termsAt) me.termsAt = new Date().toISOString();
+  const row = { id: uid, username: me.name.trim(), avatar_url: (me.avatar || "").startsWith("http") ? me.avatar : null,
+    loves: me.loves, hates: me.hates, open_to_debate: me.debate, adult_confirmed: me.adult };
+  if (me.termsAt) row.terms_accepted_at = me.termsAt;
+  const { error } = await sb.from("profiles").upsert(row);
+  if (error) return error.code === "23505" ? "That username is taken." : "Your profile could not be saved.";
+  return "";
+}
 
 // ---- Moving between screens ----
 const SCREENS = ["discover","chats","sides","profile","chat","report","reported","rules","privacy"];
@@ -398,30 +1215,17 @@ function go(screen) {
   if (screen === "sides") drawSides();
   if (screen === "profile") drawProfile();
   if (screen === "report") drawReport();
+  // the address shows #rules or #privacy on those pages, and nothing on the others
+  const legal = screen === "rules" || screen === "privacy";
+  if (legal || location.hash) history.replaceState(null, "", location.pathname + location.search + (legal ? "#" + screen : ""));
   window.scrollTo(0, 0);
 }
 
-// ---- Profile screen ----
+// ---- Sides screen ----
 function drawSides() {
   $("debate").checked = me.debate;
   drawPicks();
   drawGames();
-}
-function drawProfile() {
-  $("name").value = me.name;
-  $("adult").checked = me.adult;
-  drawAvatar();
-  drawAccount();
-}
-function drawAvatar() {
-  $("avatar").style.backgroundImage = me.avatar ? `url("${me.avatar}")` : "none";
-  $("avatar").textContent = me.avatar ? "" : (me.name[0] || "?");
-}
-function drawAccount() {
-  $("acct").textContent = me.email
-    ? "signed in as " + me.email + " (demo: saved in this browser only)"
-    : "you are browsing as a guest. add an email to keep your profile.";
-  $("email").hidden = $("create").hidden = !!me.email;
 }
 // Your current picks, shown as buttons you can tap to remove
 function drawPicks() {
@@ -440,12 +1244,14 @@ function drawPicks() {
   });
   $("picks").replaceChildren(...groups);
 }
-
 // The game list: a few at a time, filtered by what is typed in the search box
 let shown = 8;
 function drawGames() {
   const words = norm($("search").value).split(" ").filter(Boolean);
-  const found = GAMES.filter(game => words.every(word => game.key.includes(word)));
+  const query = words.join(" ");
+  // exact matches first, then names that start with what was typed, then the rest
+  const rank = game => norm(game.name) === query ? 0 : game.key.startsWith(query) ? 1 : 2;
+  const found = GAMES.filter(game => words.every(word => game.key.includes(word))).sort((a, b) => rank(a) - rank(b));
   const rows = found.slice(0, shown).map(game => {
     const row = el("div", "", "row pick");
     row.append(el("span", game.name, "grow"), choice(game.name, "loves", "Love", "green"), choice(game.name, "hates", "Hate", "rust"));
@@ -478,6 +1284,46 @@ function choice(game, list, label, color) {
   };
   return button;
 }
+$("search").oninput = () => { shown = 8; drawGames(); };
+$("more").onclick = () => { shown += 8; drawGames(); };
+$("debate").onchange = () => { me.debate = $("debate").checked; save(); };
+
+// ---- Profile screen ----
+function drawProfile() {
+  $("name").value = me.name;
+  $("adult").checked = me.adult;
+  drawAvatar();
+  drawAccount();
+}
+function drawAvatar() {
+  $("avatar").style.backgroundImage = me.avatar ? `url("${me.avatar}")` : "none";
+  $("avatar").textContent = me.avatar ? "" : (me.name[0] || "?");
+}
+function drawAccount() {
+  const signedIn = !!me.email;
+  $("acct").textContent = signedIn
+    ? "signed in as " + me.email + (LIVE ? "" : " (demo: saved in this browser only)")
+    : "you are browsing as a guest. add an email to keep your profile.";
+  $("email").hidden = $("create").hidden = signedIn;
+  $("login").hidden = signedIn || !LIVE;
+  $("logout").hidden = !(signedIn && LIVE);
+}
+// While typing, ask the database whether the name is free ("Tester" and "tester" count as the same name)
+let nameTimer = null;
+async function checkName() {
+  $("profileError").textContent = "";
+  if (!LIVE || me.name.length < 2) return;
+  const { data: free } = await sb.rpc("username_available", { wanted: me.name });
+  if (free === false && $("name").value.trim() === me.name) $("profileError").textContent = "That username is taken.";
+}
+$("name").oninput = () => {
+  me.name = $("name").value.trim();
+  save();
+  drawAvatar();
+  clearTimeout(nameTimer);
+  nameTimer = setTimeout(checkName, 500);
+};
+$("adult").onchange = () => { me.adult = $("adult").checked; save(); };
 
 // Shrinks the chosen photo to a small square so it is cheap to store
 $("change").onclick = () => $("file").click();
@@ -490,49 +1336,85 @@ $("file").onchange = event => {
     canvas.width = canvas.height = 96;
     const side = Math.min(img.width, img.height);
     canvas.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 96, 96);
-    me.avatar = canvas.toDataURL("image/jpeg", 0.8);
     URL.revokeObjectURL(img.src);
-    save();
-    drawAvatar();
+    canvas.toBlob(async blob => {
+      if (LIVE) {                                      // pictures go to Supabase storage, in a folder named after you
+        const path = uid + "/avatar.jpg";
+        const { error } = await sb.storage.from("avatars").upload(path, blob, { upsert: true, contentType: "image/jpeg" });
+        if (error) { $("profileError").textContent = "The picture could not be uploaded."; return; }
+        me.avatar = sb.storage.from("avatars").getPublicUrl(path).data.publicUrl + "?v=" + Date.now();
+      } else {
+        me.avatar = canvas.toDataURL("image/jpeg", 0.8);
+      }
+      save();
+      drawAvatar();
+    }, "image/jpeg", 0.8);
   };
   img.src = URL.createObjectURL(file);
 };
-$("name").oninput = () => { me.name = $("name").value.trim(); save(); drawAvatar(); };
-$("adult").onchange = () => { me.adult = $("adult").checked; save(); };
-$("debate").onchange = () => { me.debate = $("debate").checked; save(); };
-$("search").oninput = () => { shown = 8; drawGames(); };
-$("more").onclick = () => { shown += 8; drawGames(); };
 
 // Sends people to whichever screen still needs something, or on to their matches
-function tryMatch() {
+async function tryMatch() {
   $("error").textContent = "";
   $("profileError").textContent = "";
   if (me.loves.length + me.hates.length === 0) {
     go("sides");
     $("error").textContent = "Pick at least one game to continue.";
-  } else if (!me.name.trim()) {
+  } else if (me.name.trim().length < 2) {
     go("profile");
-    $("profileError").textContent = "A username is needed to continue.";
+    $("profileError").textContent = "A username of at least 2 characters is needed to continue.";
   } else if (!me.adult) {
     go("profile");
     $("profileError").textContent = "You need to be 18 or older, and agree to the rules and privacy policy, to continue.";
   } else {
+    if (LIVE) {
+      clearTimeout(syncTimer);
+      const problem = await syncProfile();
+      if (problem) { go("profile"); $("profileError").textContent = problem; return; }
+    }
     go("discover");
   }
 }
 $("find").onclick = tryMatch;
 $("find2").onclick = tryMatch;
-$("create").onclick = () => {
+
+function validEmail() {
   const email = $("email").value.trim();
   $("acctError").textContent = email.includes("@") ? "" : "That email does not look right.";
-  if (!email.includes("@")) return;
+  return email.includes("@") ? email : "";
+}
+$("create").onclick = async () => {
+  const email = validEmail();
+  if (!email) return;
+  if (LIVE) {      // turns the guest session into an account once the emailed link is tapped
+    const { error } = await sb.auth.updateUser({ email }, { emailRedirectTo: location.origin });
+    $("acctError").textContent = error ? "The email could not be sent. Try again in a moment." : "Check your inbox and tap the link to finish.";
+    return;
+  }
   me.email = email;
   save();
   drawAccount();
 };
+$("login").onclick = async () => {
+  const email = validEmail();
+  if (!email) return;
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin, shouldCreateUser: false } });
+  $("acctError").textContent = error ? "No account found for that email." : "Check your inbox for a login link.";
+};
+$("logout").onclick = async () => {
+  await sb.auth.signOut();
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  location.reload();
+};
 let armed = false;
-$("wipe").onclick = () => {
+$("wipe").onclick = async () => {
   if (!armed) { armed = true; $("wipe").textContent = "tap again to delete everything"; return; }
+  if (LIVE) {
+    await sb.storage.from("avatars").remove([uid + "/avatar.jpg"]);
+    const { error } = await sb.rpc("delete_my_account");   // removes the profile, chats and the login itself
+    if (error) { $("acctError").textContent = "Deleting failed. Try again in a moment."; return; }
+    await sb.auth.signOut();
+  }
   try { localStorage.removeItem(KEY); } catch (e) {}
   location.reload();
 };
@@ -546,7 +1428,7 @@ function findShared(a, b) {
 }
 
 // ---- Discover screen ----
-function drawMatches() {
+async function drawMatches() {
   const opposites = mode === "opposites";
   $("tabOpposites").className = "grow " + (opposites ? "rust" : "");
   $("tabShared").className = "grow " + (opposites ? "" : "green");
@@ -560,11 +1442,18 @@ function drawMatches() {
     return;
   }
 
-  const compare = opposites ? findClashes : findShared;
-  const found = USERS.filter(user => !data.blocked.includes(user.name))
-    .map(user => ({ user, games: compare(me, user) }))
-    .filter(match => match.games.length > 0)
-    .sort((a, b) => b.games.length - a.games.length);
+  let found;
+  if (LIVE) {          // the database does the matching (the find_matches function)
+    const { data: rows, error } = await sb.rpc("find_matches", { kind: mode });
+    if (error) { $("results").replaceChildren(el("p", "Matches could not be loaded. Try again in a moment.")); return; }
+    found = rows.map(r => ({ user: { id: r.id, name: r.username }, games: r.games }));
+  } else {
+    const compare = opposites ? findClashes : findShared;
+    found = USERS.filter(user => !data.blocked.includes(user.name))
+      .map(user => ({ user, games: compare(me, user) }))
+      .filter(match => match.games.length > 0)
+      .sort((a, b) => b.games.length - a.games.length);
+  }
 
   const cards = found.map(({ user, games }) => {
     const card = el("div", "", "card");
@@ -586,12 +1475,28 @@ function drawMatches() {
 }
 
 // ---- Chats screen ----
-function drawChats() {
-  const cards = Object.values(data.convos).map(convo => {
+async function drawChats() {
+  let items = [];
+  if (LIVE) {
+    const { data: convos } = await sb.from("conversations").select("id, topic, user_a, user_b").order("created_at", { ascending: false });
+    const otherOf = c => c.user_a === uid ? c.user_b : c.user_a;
+    const open = (convos || []).filter(c => !live.blocked.includes(otherOf(c)));
+    const { data: people } = open.length ? await sb.from("profiles").select("id, username").in("id", open.map(otherOf)) : { data: [] };
+    items = open.map(c => {
+      const person = (people || []).find(p => p.id === otherOf(c));
+      return person ? { user: { id: person.id, name: person.username }, games: c.topic, preview: "topic: " + c.topic.join(", ") } : null;
+    }).filter(Boolean);
+  } else {
+    items = Object.values(data.convos).map(convo => ({
+      user: USERS.find(u => u.name === convo.name), games: convo.games,
+      preview: convo.log.length ? convo.log[convo.log.length - 1].text : "no messages yet"
+    }));
+  }
+  const cards = items.map(item => {
     const card = el("div", "", "card");
-    card.append(el("strong", convo.name), el("span", convo.log.length ? convo.log[convo.log.length - 1].text : "no messages yet"));
+    card.append(el("strong", item.user.name), el("span", item.preview));
     const button = el("button", "Open chat", "green");
-    button.onclick = () => openChat(USERS.find(u => u.name === convo.name), convo.games);
+    button.onclick = () => openChat(item.user, item.games);
     card.append(button);
     return card;
   });
@@ -599,22 +1504,67 @@ function drawChats() {
   if (cards.length === 0) $("chatlist").append(el("p", "No chats yet. Find someone in discover."));
 }
 
-// ---- One chat (the other person is simulated) ----
+// ---- One chat ----
 const REPLIES = ["Why do you think that?", "Give me one example.", "Fair point, but I’m not convinced."];
 
-function openChat(user, games) {
+// Finds the chat between you and this person, or starts it
+async function liveConversation(user, games) {
+  const pair = `and(user_a.eq.${uid},user_b.eq.${user.id}),and(user_a.eq.${user.id},user_b.eq.${uid})`;
+  const find = () => sb.from("conversations").select("id, topic").or(pair).maybeSingle();
+  let { data: convo } = await find();
+  if (!convo) {
+    const { error } = await sb.from("conversations").insert({ user_a: uid, user_b: user.id, topic: games });
+    ({ data: convo } = await find());       // also covers the case where the other person just started it
+    if (!convo) throw error;
+  }
+  const { data: rows } = await sb.from("messages").select("sender, body").eq("conversation_id", convo.id).order("created_at").limit(200);
+  return { id: convo.id, topic: convo.topic, log: (rows || []).map(r => ({ text: r.body, mine: r.sender === uid })) };
+}
+// New messages from the other person appear live
+function subscribe(id) {
+  closeChannel();
+  live.channel = sb.channel("chat-" + id).on("postgres_changes",
+    { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${id}` },
+    payload => {
+      if (payload.new.sender === uid) return;
+      chatLog.push({ text: payload.new.body, mine: false });
+      $("log").append(el("div", payload.new.body, "msg"));
+    }).subscribe();
+}
+function closeChannel() {
+  if (live.channel) { sb.removeChannel(live.channel); live.channel = null; }
+}
+async function openChat(user, games) {
+  let topic, log;
+  try {
+    if (LIVE) {
+      const convo = await liveConversation(user, games);
+      live.convoId = convo.id;
+      topic = convo.topic;
+      log = convo.log;
+      subscribe(convo.id);
+    } else {
+      const convo = data.convos[user.name] ||= { name: user.name, games, log: [] };
+      topic = convo.games;
+      log = convo.log;
+    }
+  } catch (e) {
+    notice("The chat could not be opened. Try again in a moment.");
+    return;
+  }
   partner = user;
-  const convo = data.convos[user.name] ||= { name: user.name, games, log: [] };
+  chatLog = log;
   $("who").textContent = user.name;
-  $("topic").textContent = "Topic: " + convo.games.join(", ");
-  $("log").replaceChildren(el("p", "Demo: this person is simulated."),
-    ...convo.log.map(m => el("div", m.text, m.mine ? "msg mine" : "msg")));
+  $("topic").textContent = "Topic: " + topic.join(", ");
+  $("log").replaceChildren(...(LIVE ? [] : [el("p", "Demo: this person is simulated.")]),
+    ...log.map(m => el("div", m.text, m.mine ? "msg mine" : "msg")));
   $("nudge").hidden = true;
   go("chat");
-  if (convo.log.length === 0) say(`Let’s talk about ${convo.games[0]}. What’s your take?`);
+  if (!LIVE && log.length === 0) say(`Let’s talk about ${topic[0]}. What’s your take?`);
 }
+// Demo only: adds a message to the pretend chat
 function say(text, mine) {
-  data.convos[partner.name].log.push({ text, mine: !!mine });
+  chatLog.push({ text, mine: !!mine });
   save();
   $("log").append(el("div", text, mine ? "msg mine" : "msg"));
 }
@@ -622,23 +1572,36 @@ function nudge(message) {
   $("nudge").textContent = message;
   $("nudge").hidden = false;
 }
+function closeChat() {
+  partner = null;
+  closeChannel();
+}
 
-$("form").onsubmit = event => {
+$("form").onsubmit = async event => {
   event.preventDefault();   // stops the page from reloading
   const text = $("text").value.trim();
   if (!text) return;
-  say(text, true);
   $("text").value = "";
   $("text").style.height = "";
+  if (LIVE) {
+    const { error } = await sb.from("messages").insert({ conversation_id: live.convoId, sender: uid, body: text });
+    if (error) { nudge("Your message could not be sent."); $("text").value = text; return; }
+    chatLog.push({ text, mine: true });
+    $("log").append(el("div", text, "msg mine"));
+  } else {
+    say(text, true);
+  }
 
   const insult = /\b(idiot|stupid|moron|shut up)\b/i.test(text);
   $("nudge").hidden = true;
-  if (insult) nudge("Getting heated? That's (mostly) fine; just remember to be kind.");
+  if (insult) nudge("Getting heated? Walking each other through your reasoning can help.");
 
-  const talkingTo = partner;
-  setTimeout(() => {
-    if (partner && partner === talkingTo) say(REPLIES[turn++ % REPLIES.length]);
-  }, 900);
+  if (!LIVE) {
+    const talkingTo = partner;
+    setTimeout(() => {
+      if (partner && partner === talkingTo) say(REPLIES[turn++ % REPLIES.length]);
+    }, 900);
+  }
 };
 // The message box grows as you type (up to 6 lines). Enter sends on a computer; Shift+Enter or a touch screen's Enter makes a new line.
 $("text").oninput = () => {
@@ -652,16 +1615,22 @@ $("text").onkeydown = event => {
     $("form").requestSubmit();
   }
 };
-$("leave").onclick = () => { partner = null; go("chats"); };
-$("report").onclick = () => go("report");
-function blockPartner() {
-  data.blocked.push(partner.name);
-  delete data.convos[partner.name];
-  save();
-  partner = null;
+$("leave").onclick = () => { closeChat(); go("chats"); };
+async function blockPartner() {
+  if (LIVE) {
+    const { error } = await sb.from("blocks").insert({ blocker: uid, blocked: partner.id });
+    if (error) { notice("Could not block. Try again in a moment."); return; }
+    live.blocked.push(partner.id);
+  } else {
+    data.blocked.push(partner.name);
+    delete data.convos[partner.name];
+    save();
+  }
+  closeChat();
   go("chats");
 }
 $("block").onclick = blockPartner;
+$("reportBtn").onclick = () => go("report");
 
 // ---- Reports ----
 const REASONS = ["harassment or threats", "hate or discrimination", "sexual content", "someone who seems under 18",
@@ -681,22 +1650,25 @@ function drawReport() {
   $("details").value = "";
   $("reportError").textContent = "";
 }
-// For now a report is only saved in this browser. When Supabase is connected, this is where it goes into the reports table.
-function sendReport(report) {
-  data.reports.push(report);
-  save();
+// Live: goes into the reports table (you read it in Supabase > Table Editor). Demo: stays in this browser.
+async function sendReport(report) {
+  if (!LIVE) { data.reports.push(report); save(); return true; }
+  const { error } = await sb.from("reports").insert({ reporter: uid, reported: partner.id, conversation_id: live.convoId,
+    reason: report.reason, details: report.details || null, context: report.context });
+  return !error;
 }
-$("sendReport").onclick = () => {
+$("sendReport").onclick = async () => {
   const picked = document.querySelector("input[name=reason]:checked");
   if (!picked) { $("reportError").textContent = "Pick a reason to continue."; return; }
-  sendReport({
+  const ok = await sendReport({
     at: new Date().toISOString(),
     who: partner.name,
     reason: picked.value,
     details: $("details").value.trim().slice(0, 500),
-    context: data.convos[partner.name].log.slice(-10)
+    context: chatLog.slice(-10)
   });
-  $("reportedText").textContent = "Your report about " + partner.name + " was saved. Thank you for helping keep provoke friendly. (Demo: it is stored in this browser only.)";
+  if (!ok) { $("reportError").textContent = "The report could not be sent. Try again in a moment."; return; }
+  $("reportedText").textContent = "Your report about " + partner.name + " was sent. Thank you for helping keep provoke friendly." + (LIVE ? "" : " (Demo: it is stored in this browser only.)");
   go("reported");
 };
 $("cancelReport").onclick = () => go("chat");
@@ -705,12 +1677,11 @@ $("backToChat").onclick = () => go("chat");
 
 // ---- Rules and privacy policy (draft: have it checked before you rely on it) ----
 const RULES = [
-  ["tl;dr", "be smart and don't get yourself or the dev in trouble :p"],
   ["be 18 or older", "provoke is for adults only."],
-  ["ad hominem", "to keep the platform fun, avoid attacking the person instead of their argument. free speech and enthusiastic discussion are the point, and heated debates are welcome. threats and harassment are not."],
-  ["no hate", "criticize ideas all you like, but do not attack users for who they are: race, religion, sexuality, gender, disability or nationality."],
-  ["keep it clean and legal", "no sexual content, nothing involving minors, no encouraging self-harm and nothing illegal. don't get me in trouble guys."],
-  ["keep it private", "do not share your own or anyone else's personal details, such as real names, addresses, phone numbers or other accounts, and do not ask others for theirs. if you befriend someone and wish to exchange social media accounts, i'm sincerely happy for you; with that said, stay safe and do so at your own risk."],
+  ["argue about the thing, not the person", "strong opinions and heated takes are the point, and caps are welcome. insults aimed at the person, threats and harassment are not."],
+  ["no hate", "criticize ideas all you like, but do not attack people for who they are: race, religion, sexuality, gender, disability or nationality."],
+  ["keep it clean and legal", "no sexual content, nothing involving minors, no encouraging self-harm and nothing illegal."],
+  ["keep it private", "do not share your own or anyone else's personal details, such as real names, addresses, phone numbers or other accounts, and do not ask others for theirs."],
   ["no spam or scams", "no ads, no selling things and no scams."],
   ["no dodging", "one profile each. do not make new profiles to get around a block or a ban."],
   ["you are in control", "you can leave any chat, block anyone and report anything at any time. if someone seems to be in danger, contact your local emergency services (112 in the eu). we may remove messages or profiles that break these rules."]
@@ -726,14 +1697,17 @@ const PRIVACY = [
   ["age", "provoke is for people aged 18 and over. if we learn that someone is under 18 we will remove their profile."],
   ["changes", "if we change this policy in a meaningful way, we will say so on the site."]
 ];
+
 function fillLegal(id, items) {
   $(id).replaceChildren(...items.flatMap(([heading, text]) => [el("h2", heading), el("p", text)]));
 }
 fillLegal("rulesText", RULES);
 fillLegal("privacyText", PRIVACY);
-document.querySelectorAll(".backLegal").forEach(b => b.onclick = () => {
-  history.replaceState(null, "", location.pathname + location.search);
-  go(previous);
+document.querySelectorAll(".backLegal").forEach(b => b.onclick = () => go(previous));
+// The rules and privacy links work from every screen, even when the address already ends in #rules or #privacy
+document.querySelectorAll('a[href="#rules"], a[href="#privacy"]').forEach(a => a.onclick = event => {
+  event.preventDefault();
+  go(a.getAttribute("href").slice(1));
 });
 // Links like provoke.pages.dev/#privacy open these pages directly
 function route() {
@@ -746,8 +1720,11 @@ window.onhashchange = route;
 $("tabOpposites").onclick = () => { mode = "opposites"; drawMatches(); };
 $("tabShared").onclick = () => { mode = "shared"; drawMatches(); };
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(b.dataset.go));
-go(ready() ? "discover" : "sides");
-route();
+(async () => {
+  await connect();
+  go(ready() ? "discover" : "sides");
+  route();
+})();
 </script>
 </body>
 </html>
