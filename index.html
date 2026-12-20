@@ -57,6 +57,8 @@
   .avatar { flex:none; width:60px; height:60px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; border-radius:6px; background:var(--copper) center / cover; color:var(--card); font-family:var(--head); font-size:28px; }
   .send { width:100px; padding:0; }
   #error:empty, #profileError:empty, #reportError:empty, #acctError:empty { display:none; }
+  .topic { display:flex; flex-direction:column; overflow-wrap:anywhere; }
+  .topic .clash { color:var(--rust); } .topic .agree { color:var(--green); }
   .card { display:flex; flex-direction:column; padding:20px; border-radius:6px; background:var(--card); overflow-wrap:anywhere; }
   .card button { margin-top:20px; }
   .msg { text-transform:none; white-space:pre-wrap; max-width:280px; box-sizing:border-box; padding:10px 20px; border-radius:6px; background:var(--card); overflow-wrap:anywhere; }
@@ -123,7 +125,7 @@
   <section id="chat" hidden>
     <h2 id="who"></h2>
     <div class="row"><button id="reportBtn" class="grow">report</button><button id="block" class="grow rust">block</button></div>
-    <p id="topic"></p>
+    <div id="topic" class="topic"></div>
     <section id="log" aria-live="polite"></section>
     <div id="nudge" class="nudge" role="status" hidden></div>
     <form id="form" class="row">
@@ -1526,7 +1528,9 @@ async function liveConversation(user, games) {
   if (msgError) throw msgError;
   const more = (rows || []).length > 200;       // asking for one extra tells us whether older ones exist
   const log = (rows || []).slice(0, 200).reverse().map(r => ({ text: r.body, mine: r.sender === uid }));
-  return { id, topic: convo.topic, log, more };
+  // their current picks, so the chat can say where you agree and where you clash
+  const { data: them } = await sb.from("profiles").select("loves, hates").eq("id", user.id).maybeSingle();
+  return { id, topic: convo.topic, log, more, them: them || { loves: [], hates: [] } };
 }
 // New messages from the other person appear live
 function subscribe(id) {
@@ -1544,7 +1548,7 @@ function closeChannel() {
   if (live.channel) { sb.removeChannel(live.channel); live.channel = null; }
 }
 async function openChat(user, games) {
-  let topic, log, more = false;
+  let topic, log, more = false, them;
   try {
     if (LIVE) {
       const convo = await liveConversation(user, games);
@@ -1552,11 +1556,13 @@ async function openChat(user, games) {
       topic = convo.topic;
       log = convo.log;
       more = convo.more;
+      them = convo.them;
       subscribe(convo.id);
     } else {
       const convo = data.convos[user.name] ||= { name: user.name, games, log: [] };
       topic = convo.games;
       log = convo.log;
+      them = USERS.find(u => u.name === user.name) || { loves: [], hates: [] };
     }
   } catch (e) {
     console.error(e);
@@ -1566,7 +1572,7 @@ async function openChat(user, games) {
   partner = user;
   chatLog = log;
   $("who").textContent = user.name;
-  $("topic").textContent = "Topic: " + topic.join(", ");
+  $("topic").replaceChildren(...describeTopic(topic, them));
   $("log").replaceChildren(...(LIVE ? [] : [el("p", "Demo: this person is simulated.")]),
     ...(more ? [el("p", "Only the latest 200 messages are shown.")] : []),
     ...log.map(m => el("div", m.text, m.mine ? "msg mine" : "msg")));
@@ -1574,6 +1580,18 @@ async function openChat(user, games) {
   go("chat");
   if (log.length) $("form").scrollIntoView({ block: "end" });   // long chats open at the newest message
   if (!LIVE && log.length === 0) say(`Let’s talk about ${topic[0]}. What’s your take?`);
+}
+// One line per game: where the two of you agree or clash, in the same words as the match cards.
+// Uses today's picks, so a game either of you has since dropped just shows its name.
+function describeTopic(games, them) {
+  const side = (person, game) => person.loves.includes(game) ? "love" : person.hates.includes(game) ? "hate" : null;
+  return games.map(game => {
+    const mine = side(me, game), theirs = side(them, game);
+    const text = !mine || !theirs ? game
+      : mine === theirs ? `${game}: you both ${mine} it`
+      : `${game}: you ${mine} it, they ${theirs} it`;
+    return el("span", text, mine && theirs ? (mine === theirs ? "agree" : "clash") : "");
+  });
 }
 // Demo only: adds a message to the pretend chat
 function say(text, mine) {
