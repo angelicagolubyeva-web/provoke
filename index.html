@@ -1481,14 +1481,13 @@ async function drawMatches() {
 async function drawChats() {
   let items = [];
   if (LIVE) {
-    const { data: convos } = await sb.from("conversations").select("id, topic, user_a, user_b").order("created_at", { ascending: false });
-    const otherOf = c => c.user_a === uid ? c.user_b : c.user_a;
-    const open = (convos || []).filter(c => !live.blocked.includes(otherOf(c)));
-    const { data: people } = open.length ? await sb.from("profiles").select("id, username").in("id", open.map(otherOf)) : { data: [] };
-    items = open.map(c => {
-      const person = (people || []).find(p => p.id === otherOf(c));
-      return person ? { user: { id: person.id, name: person.username }, games: c.topic, preview: "topic: " + c.topic.join(", ") } : null;
-    }).filter(Boolean);
+    // my_chats (update 2) gives each chat with the other person's name and the last message, newest first, blocked chats left out
+    const { data: rows, error } = await sb.rpc("my_chats");
+    if (error) { console.error(error); $("chatlist").replaceChildren(el("p", "Your chats could not be loaded (" + error.message + ").")); return; }
+    items = (rows || []).filter(r => !live.blocked.includes(r.partner_id)).map(r => ({
+      user: { id: r.partner_id, name: r.partner_name }, games: r.topic || [],
+      preview: r.last_body ? r.last_body : "no messages yet. topic: " + (r.topic || []).join(", ")
+    }));
   } else {
     items = Object.values(data.convos).map(convo => ({
       user: USERS.find(u => u.name === convo.name), games: convo.games,
@@ -1512,16 +1511,22 @@ const REPLIES = ["Why do you think that?", "Give me one example.", "Fair point, 
 
 // Finds the chat between you and this person, or starts it
 async function liveConversation(user, games) {
-  const pair = `and(user_a.eq.${uid},user_b.eq.${user.id}),and(user_a.eq.${user.id},user_b.eq.${uid})`;
-  const find = () => sb.from("conversations").select("id, topic").or(pair).maybeSingle();
-  let { data: convo } = await find();
-  if (!convo) {
-    const { error } = await sb.from("conversations").insert({ user_a: uid, user_b: user.id, topic: games });
-    ({ data: convo } = await find());       // also covers the case where the other person just started it
-    if (!convo) throw error;
+  // start_chat (update 2) reuses the chat if the two of you already have one, and refuses if either blocked the other
+  const { data: id, error } = await sb.rpc("start_chat", { p_other: user.id, p_games: games || [] });
+  if (error) {
+    // the database only says "blocked", so check our own blocks list to tell which side did it
+    if (/blocked/.test(error.message)) throw new Error(live.blocked.includes(user.id) ? "you have blocked this user" : "this user has blocked you");
+    throw error;
   }
-  const { data: rows } = await sb.from("messages").select("sender, body").eq("conversation_id", convo.id).order("created_at").limit(200);
-  return { id: convo.id, topic: convo.topic, log: (rows || []).map(r => ({ text: r.body, mine: r.sender === uid })) };
+  const { data: convo, error: readError } = await sb.from("conversations").select("id, topic").eq("id", id).single();
+  if (readError) throw readError;
+  // the newest 200 messages, put back in order (oldest at the top)
+  const { data: rows, error: msgError } = await sb.from("messages").select("sender, body")
+    .eq("conversation_id", id).order("id", { ascending: false }).limit(201);
+  if (msgError) throw msgError;
+  const more = (rows || []).length > 200;       // asking for one extra tells us whether older ones exist
+  const log = (rows || []).slice(0, 200).reverse().map(r => ({ text: r.body, mine: r.sender === uid }));
+  return { id, topic: convo.topic, log, more };
 }
 // New messages from the other person appear live
 function subscribe(id) {
@@ -1530,6 +1535,7 @@ function subscribe(id) {
     { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${id}` },
     payload => {
       if (payload.new.sender === uid) return;
+      if (id !== live.convoId) return;
       chatLog.push({ text: payload.new.body, mine: false });
       $("log").append(el("div", payload.new.body, "msg"));
     }).subscribe();
@@ -1538,13 +1544,14 @@ function closeChannel() {
   if (live.channel) { sb.removeChannel(live.channel); live.channel = null; }
 }
 async function openChat(user, games) {
-  let topic, log;
+  let topic, log, more = false;
   try {
     if (LIVE) {
       const convo = await liveConversation(user, games);
       live.convoId = convo.id;
       topic = convo.topic;
       log = convo.log;
+      more = convo.more;
       subscribe(convo.id);
     } else {
       const convo = data.convos[user.name] ||= { name: user.name, games, log: [] };
@@ -1561,9 +1568,11 @@ async function openChat(user, games) {
   $("who").textContent = user.name;
   $("topic").textContent = "Topic: " + topic.join(", ");
   $("log").replaceChildren(...(LIVE ? [] : [el("p", "Demo: this person is simulated.")]),
+    ...(more ? [el("p", "Only the latest 200 messages are shown.")] : []),
     ...log.map(m => el("div", m.text, m.mine ? "msg mine" : "msg")));
   $("nudge").hidden = true;
   go("chat");
+  if (log.length) $("form").scrollIntoView({ block: "end" });   // long chats open at the newest message
   if (!LIVE && log.length === 0) say(`Let’s talk about ${topic[0]}. What’s your take?`);
 }
 // Demo only: adds a message to the pretend chat
@@ -1578,7 +1587,10 @@ function nudge(message) {
 }
 function closeChat() {
   partner = null;
+  live.convoId = null;
+  chatLog = [];
   closeChannel();
+  $("log").replaceChildren();
 }
 
 $("form").onsubmit = async event => {
@@ -1654,11 +1666,13 @@ function drawReport() {
   $("details").value = "";
   $("reportError").textContent = "";
 }
-// Live: goes into the reports table (you read it in Supabase > Table Editor). Demo: stays in this browser.
+// Live: report_user (update 2) files it and copies the last 10 messages itself (you read it in Supabase > Table Editor).
+// Demo: stays in this browser.
 async function sendReport(report) {
   if (!LIVE) { data.reports.push(report); save(); return true; }
-  const { error } = await sb.from("reports").insert({ reporter: uid, reported: partner.id, conversation_id: live.convoId,
-    reason: report.reason, details: report.details || null, context: report.context });
+  if (!live.convoId) return false;
+  const { error } = await sb.rpc("report_user", { p_chat: live.convoId, p_reason: report.reason, p_details: report.details || null });
+  if (error) console.error("Report failed:", error);
   return !error;
 }
 $("sendReport").onclick = async () => {
@@ -1723,7 +1737,8 @@ window.onhashchange = route;
 // ---- Tabs and start ----
 $("tabOpposites").onclick = () => { mode = "opposites"; drawMatches(); };
 $("tabShared").onclick = () => { mode = "shared"; drawMatches(); };
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(b.dataset.go));
+// The top menu always leaves the chat, so close it fully (stops live updates for that chat)
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { if (partner) closeChat(); go(b.dataset.go); });
 (async () => {
   await connect();
   go(ready() ? "discover" : "sides");
