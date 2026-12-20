@@ -62,6 +62,9 @@
   .msg { text-transform:none; white-space:pre-wrap; max-width:280px; box-sizing:border-box; padding:10px 20px; border-radius:6px; background:var(--card); overflow-wrap:anywhere; }
   .mine { align-self:flex-end; background:var(--green); color:#fff; }
   .nudge { padding:20px; border-radius:6px; background:var(--copper); color:var(--card); }
+  /* Problems from the server stay in view at the top while scrolling */
+  #notice { position:sticky; top:20px; z-index:5; margin-bottom:20px; }
+  button:disabled { opacity:.5; cursor:default; }
 </style>
 </head>
 <body>
@@ -73,6 +76,7 @@
     <button data-go="sides">sides</button>
     <button data-go="profile">profile</button>
   </nav>
+  <p id="notice" class="nudge" role="alert" hidden></p>
 
   <section id="sides" hidden>
     <h1>pick your sides</h1>
@@ -102,6 +106,8 @@
     <input id="email" type="email" aria-label="Email" placeholder="email">
     <p id="acctError" role="alert"></p>
     <button id="create" class="green">create account</button>
+    <button id="login">log in</button>
+    <button id="logout" hidden>log out</button>
     <button id="wipe" class="rust">delete my profile</button>
   </section>
 
@@ -118,12 +124,12 @@
 
   <section id="chat" hidden>
     <h2 id="who"></h2>
-    <div class="row"><button id="report" class="grow">report</button><button id="block" class="grow rust">block</button></div>
+    <div class="row"><button id="reportBtn" class="grow">report</button><button id="block" class="grow rust">block</button></div>
     <p id="topic"></p>
     <section id="log" aria-live="polite"></section>
     <div id="nudge" class="nudge" role="status" hidden></div>
     <form id="form" class="row">
-      <textarea id="text" class="grow" rows="1" aria-label="Message" placeholder="make your case"></textarea>
+      <textarea id="text" class="grow" rows="1" aria-label="Message" placeholder="make your case" maxlength="2000"></textarea>
       <button class="green send">send</button>
     </form>
     <button id="leave">back to chats</button>
@@ -160,11 +166,16 @@
   <footer><a href="#rules">rules</a><a href="#privacy">privacy</a></footer>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-// ---- Edit these three ----
+// ---- Edit these ----
 const OPERATOR = "emmonimou";            // who runs the site (shown in the privacy policy)
 const CONTACT = "emmonimou@gmail.com"; // where people reach you
 const FREE_LIMIT = 5;                     // picks allowed per side; a paid tier could raise this
+// From Supabase > Project Settings > API. The anon key is meant to be public: the database rules (row level security) protect the data.
+// Leave both empty and the site runs in demo mode: simulated people, and everything stays in the browser.
+const SUPABASE_URL = "https://qpwegmkqnixmgdruomaz.supabase.co/rest/v1/";
+const SUPABASE_ANON_KEY = "sb_publishable_d4WNkYi3eAEaVUnI6qqVcw_GbSHtnOO";
 
 // ---- Data ----
 // "Name|alias alias": the aliases only help the search find it (hoi4 finds Hearts of Iron IV)
@@ -254,6 +265,105 @@ const RAW_GAMES = [
   "Untitled Goose Game", "Human: Fall Flat", "Overcooked! 2", "It Takes Two",
   "Split Fiction", "Teardown", "Content Warning", "R.E.P.O.|repo",
   "Peak", "Schedule I",
+  "S.T.A.L.K.E.R.: Shadow of Chernobyl|stalker soc shadow of chernobyl", "S.T.A.L.K.E.R.: Clear Sky|stalker clear sky", "S.T.A.L.K.E.R.: Call of Pripyat|stalker call of pripyat cop", "S.T.A.L.K.E.R. 2: Heart of Chornobyl|stalker 2 stalker2 chernobyl",
+  "S.T.A.L.K.E.R. Anomaly|stalker anomaly", "Metro 2033|metro", "Metro: Last Light|metro ll", "Metro Exodus|metro",
+  "Counter-Strike: Source|css cs source", "Half-Life|hl1 half life 1", "Portal|portal 1", "Left 4 Dead|l4d",
+  "Call of Duty 4: Modern Warfare|cod4 mw1 modern warfare", "Call of Duty: Modern Warfare 2|mw2", "Call of Duty: Black Ops|bo1", "Call of Duty: Black Ops II|bo2",
+  "Call of Duty: Black Ops III|bo3", "Call of Duty: Black Ops Cold War|bocw cold war", "Call of Duty: Vanguard|vanguard", "Battlefield: Bad Company 2|bfbc2 bad company 2",
+  "Battlefield Hardline|bfh", "Rising Storm 2: Vietnam|rs2 vietnam", "Red Orchestra 2: Heroes of Stalingrad|ro2", "Day of Defeat: Source|dods",
+  "Gray Zone Warfare|gzw", "Ground Branch", "Sniper Elite 5", "Sniper Elite 4",
+  "The Finals", "Splitgate", "Paladins", "Brawlhalla",
+  "Crysis", "Far Cry 2", "Far Cry 5", "Far Cry 6",
+  "Borderlands 2|bl2", "Borderlands 3|bl3", "Borderlands 4|bl4", "Tom Clancy's The Division 2|division 2",
+  "Tom Clancy's The Division|division 1", "Ghost Recon: Wildlands|wildlands", "Ghost Recon: Breakpoint|breakpoint", "Quake (1996)|quake 1",
+  "Quake III Arena|q3 quake 3", "Unreal Tournament|ut99 ut2004 ut", "Serious Sam 4", "Duke Nukem 3D",
+  "Wolfenstein: The New Order", "Wolfenstein II: The New Colossus|wolfenstein 2", "DOOM (1993)|doom 1 classic doom", "Halo: Combat Evolved|halo ce",
+  "Dead by Daylight|dbd", "Friday the 13th: The Game|f13", "The Texas Chain Saw Massacre", "Resident Evil 2 (2019)|re2 re2 remake",
+  "Resident Evil 3 (2020)|re3", "Resident Evil 7: Biohazard|re7", "Resident Evil Requiem|re9 requiem", "Silent Hill f",
+  "Amnesia: The Dark Descent|amnesia", "SOMA", "Outlast", "Alien: Isolation|alien isolation",
+  "Five Nights at Freddy's|fnaf", "Little Nightmares II|ln2", "The Evil Within", "Devour",
+  "Pacific Drive", "Dying Light|dl1", "Dying Light 2|dl2", "Dead Island 2",
+  "Back 4 Blood|b4b", "World War Z", "Days Gone", "State of Decay 2|sod2",
+  "The Callisto Protocol", "The Witcher 2: Assassins of Kings|witcher 2", "The Witcher|witcher 1", "Mass Effect 2|me2",
+  "Mass Effect 3|me3", "Mass Effect: Andromeda|andromeda", "Dragon's Dogma 2|dd2", "Dragon's Dogma: Dark Arisen|dd1",
+  "Baldur's Gate II: Enhanced Edition|bg2", "Icewind Dale", "Neverwinter Nights|nwn", "Vampire: The Masquerade - Bloodlines|vtmb bloodlines",
+  "Deus Ex", "Deus Ex: Human Revolution|dxhr", "System Shock", "Prey (2017)|prey",
+  "Dishonored", "Dishonored 2", "Thief", "Gothic II|gothic 2",
+  "Risen", "The Outer Worlds|outer worlds", "Avowed", "GreedFall",
+  "ELEX", "Tyranny", "Pillars of Eternity II: Deadfire|deadfire pillars 2", "Torchlight II",
+  "Grim Dawn", "Titan Quest", "Diablo III|d3", "Dragon Quest XI|dq11",
+  "Persona 4 Golden|p4g", "Persona 3 Reload|p3r", "Final Fantasy X|ff10", "Final Fantasy XVI|ff16",
+  "Final Fantasy VII Rebirth|ff7 rebirth", "Xenoblade Chronicles 3", "NieR: Automata|nier", "Yakuza 0|yakuza zero",
+  "Like a Dragon: Infinite Wealth", "Tales of Arise", "Octopath Traveler II", "Dragon Age: The Veilguard|veilguard",
+  "Dragon Age II|da2", "The Elder Scrolls IV: Oblivion Remastered|oblivion remastered", "Fallout 76|fo76", "Fallout Shelter",
+  "Divinity: Original Sin|dos1", "Wasteland 2", "Pathfinder: Kingmaker|kingmaker", "Solasta",
+  "Warhammer 40,000: Mechanicus|mechanicus", "Warhammer 40,000: Boltgun|boltgun", "Warhammer 40,000: Gladius - Relics of War|gladius", "Warhammer 40,000: Space Marine|space marine 1",
+  "Age of Empires III|aoe3", "Warcraft III: Reforged|wc3 warcraft 3", "StarCraft: Brood War|sc1 bw broodwar", "Command & Conquer: Red Alert 2|ra2",
+  "Command & Conquer: Generals - Zero Hour|cnc generals zh", "Command & Conquer: Tiberian Sun|ts", "Sid Meier's Civilization IV|civ4 civ 4", "Humankind",
+  "Endless Legend", "Total War: Attila", "Total War: Warhammer|tww1", "Total War: Empire",
+  "Stronghold Crusader|sh crusader", "Cossacks 3", "Rise of Nations", "Battle for Wesnoth|wesnoth",
+  "Songs of Conquest", "Heroes of Might and Magic III|homm3 heroes 3", "Heroes of Might and Magic V|homm5", "Dominions 6|dom6",
+  "Old World", "Field of Glory II|fog2", "Unity of Command II", "Gary Grigsby's War in the East|war in the east",
+  "Broken Arrow", "Sudden Strike 4", "Anno 1404", "Tropico 6",
+  "Tropico 4", "Beyond All Reason|bar", "Warhammer 40,000: Dawn of War II|dow2", "Company of Heroes 2|coh2",
+  "Company of Heroes", "Europa Universalis III|eu3", "Age of Wonders 4|aow4", "Age of Wonders III|aow3",
+  "Master of Orion II|moo2", "Galactic Civilizations III|galciv3", "Homeworld 3", "The Sims 4|sims 4",
+  "The Sims 3|sims 3", "The Sims 2|sims 2", "SimCity 4", "Two Point Hospital",
+  "Two Point Campus", "Jurassic World Evolution 2", "Parkitect", "RollerCoaster Tycoon 3|rct3",
+  "Shapez 2", "Mindustry", "Captain of Industry", "Foundation",
+  "Banished", "Against the Storm", "Farthest Frontier", "Surviving Mars",
+  "OpenTTD|ottd", "Coral Island", "Disney Dreamlight Valley|dreamlight", "My Time at Portia",
+  "Slime Rancher", "Slime Rancher 2", "Core Keeper", "Don't Starve",
+  "Starbound", "The Long Dark|tld", "Stranded Deep", "Astroneer",
+  "Vintage Story", "Scrap Mechanic", "Besiege", "Medieval Dynasty",
+  "Bellwright", "Soulmask", "Abiotic Factor", "Once Human",
+  "Icarus", "Barotrauma", "Cataclysm: Dark Days Ahead|cdda", "Subnautica: Below Zero|below zero",
+  "ARK: Survival Ascended|asa", "Dark and Darker|dad", "Forza Horizon 4|fh4", "Gran Turismo Sport|gts",
+  "Automobilista 2|ams2", "rFactor 2|rf2", "Le Mans Ultimate|lmu", "Live for Speed|lfs",
+  "Wreckfest", "The Crew Motorfest|crew motorfest", "The Crew 2", "F1 25|f1 2025",
+  "F1 24|f1 2024", "EA Sports WRC|wrc", "DiRT Rally 2.0|dr2 dirt rally", "Richard Burns Rally|rbr",
+  "Project CARS 2|pcars2", "Need for Speed: Most Wanted (2005)|nfsmw most wanted", "Need for Speed: Underground 2|nfsu2", "Need for Speed: Heat|heat",
+  "Burnout Paradise", "MLB The Show 25|mlb the show", "NHL 25|nhl", "EA Sports College Football 25|cfb 25",
+  "Tony Hawk's Pro Skater 1 + 2|thps", "Chess|chess lichess", "Beat Saber", "VRChat|vrc",
+  "Gorilla Tag", "Blade & Sorcery|blade and sorcery", "BONELAB", "BONEWORKS",
+  "Pavlov VR|pavlov", "Rec Room", "Shovel Knight", "Super Meat Boy",
+  "The Stanley Parable|stanley parable", "Limbo", "Inside", "Hotline Miami|hm",
+  "Katana ZERO", "Pizza Tower", "Stray", "GRIS",
+  "Spiritfarer", "A Short Hike", "Dave the Diver", "FTL: Faster Than Light|ftl",
+  "Darkest Dungeon", "Darkest Dungeon II|darkest dungeon 2", "Buckshot Roulette", "Blue Prince",
+  "Megabonk", "Cookie Clicker", "Peglin", "Pummel Party",
+  "Gang Beasts", "Pico Park", "Ultimate Chicken Horse|uch", "Golf With Your Friends",
+  "Rain World", "Crypt of the NecroDancer|necrodancer", "Spelunky 2", "VVVVVV",
+  "Monster Train", "Loop Hero", "Gunfire Reborn", "Pokémon GO|pogo",
+  "Candy Crush Saga|candy crush", "Mobile Legends: Bang Bang|mlbb", "Honor of Kings|hok", "League of Legends: Wild Rift|wild rift",
+  "Call of Duty: Mobile|codm", "PUBG Mobile|pubgm", "Free Fire", "Clash Royale",
+  "Clash of Clans|coc", "Brawl Stars", "Subway Surfers", "Angry Birds",
+  "Plants vs. Zombies|pvz", "Bloons TD 6|btd6", "Tetris", "Super Mario Bros. Wonder|mario wonder",
+  "Mario Kart World", "Donkey Kong Bananza", "Pokémon Legends: Arceus|pla legends arceus", "Pokémon Legends: Z-A|legends za",
+  "Pokémon Sword and Shield|swsh", "Kirby and the Forgotten Land", "Luigi's Mansion 3", "Metroid Prime 4: Beyond|metroid prime 4",
+  "The Legend of Zelda: Ocarina of Time|oot", "The Legend of Zelda: Majora's Mask|majora", "The Legend of Zelda: Echoes of Wisdom", "Pikmin 4",
+  "Fire Emblem Engage", "Super Mario 64|sm64", "Super Smash Bros. Melee|melee", "Paper Mario: The Thousand-Year Door|ttyd",
+  "Grand Theft Auto: San Andreas|gta sa san andreas", "Grand Theft Auto IV|gta 4 gta iv", "Grand Theft Auto: Vice City|gta vc vice city", "Grand Theft Auto III|gta 3",
+  "Red Dead Redemption|rdr1", "Max Payne 3", "Max Payne|max payne 1", "Mafia II: Definitive Edition|mafia 2",
+  "Mafia III: Definitive Edition|mafia 3", "Mafia: The Old Country|old country", "Saints Row IV|sr4", "Saints Row: The Third|sr3",
+  "Hitman: World of Assassination|hitman wola hitman 3", "Hitman: Blood Money|blood money", "Watch Dogs 2", "Sleeping Dogs",
+  "Just Cause 3|jc3", "Assassin's Creed Origins|ac origins", "Assassin's Creed Shadows|ac shadows", "Assassin's Creed IV: Black Flag|ac black flag",
+  "Assassin's Creed: Brotherhood|ac brotherhood", "Assassin's Creed Mirage|ac mirage", "Tomb Raider (2013)|tr 2013", "Rise of the Tomb Raider",
+  "Shadow of the Tomb Raider|sotr", "Uncharted 4: A Thief's End|uncharted 4", "Marvel's Spider-Man 2|spider-man 2", "Marvel's Spider-Man: Miles Morales|miles morales",
+  "Horizon Forbidden West|hfw", "Ghost of Yotei|yotei", "Death Stranding 2: On the Beach|death stranding 2", "Demon's Souls",
+  "Lords of the Fallen", "Remnant II", "Remnant: From the Ashes", "Wo Long: Fallen Dynasty",
+  "Sifu", "Hi-Fi Rush", "Ghostrunner", "Mirror's Edge",
+  "Batman: Arkham City|arkham city", "Batman: Arkham Asylum|arkham asylum", "Star Wars Jedi: Fallen Order|fallen order", "Star Wars Jedi: Survivor|survivor",
+  "Star Wars Battlefront II (2017)|battlefront 2 swbf2", "Star Wars: Knights of the Old Republic|kotor", "Star Wars Outlaws", "A Way Out",
+  "Atomic Heart", "Returnal", "Ratchet & Clank: Rift Apart|rift apart", "Lineage II|l2",
+  "MapleStory", "Tibia", "Ultima Online|uo", "EverQuest|eq",
+  "Star Citizen|sc", "Dark Age of Camelot|daoc", "Neverwinter", "Aion",
+  "Mortal Online 2", "Mortal Kombat 11|mk11", "Soulcalibur VI|sc6", "Killer Instinct",
+  "2XKO", "Rivals of Aether II", "Fatal Fury: City of the Wolves|fatal fury", "Granblue Fantasy Versus: Rising|gbvsr",
+  "Under Night In-Birth II|unist", "Melty Blood: Type Lumina|mbtl", "BlazBlue: Central Fiction", "Tekken 7|t7",
+  "Street Fighter V|sfv", "Street Fighter II|sf2", "The King of Fighters XV|kof15", "Virtua Fighter 5 Ultimate Showdown|vf5",
+  "osu!|osu", "Geometry Dash|gd", "Clone Hero", "Rocksmith 2014",
+  "Gwent: The Witcher Card Game|gwent", "Legends of Runeterra|lor", "Magic: The Gathering Online|mtgo", "Pokémon TCG Live|ptcgl",
 ];
 const norm = text => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const GAMES = RAW_GAMES.map(raw => { const [name, aliases = ""] = raw.split("|"); return { name, key: norm(name + " " + aliases) }; });
@@ -264,7 +374,8 @@ const USERS = [
   { name:"nightbus42", loves:["Valorant","Call of Duty","Minecraft"], hates:["The Sims","Grand Theft Auto VI"] }
 ];
 
-// Everything the visitor owns is saved in the browser (localStorage), so it survives a refresh
+// Everything the visitor owns is saved in the browser (localStorage), so it survives a refresh.
+// With Supabase connected this is only a cache of the picks: the real profile and chats live in the database.
 const KEY = "clash-v1";
 let data = { me:{ name:"", avatar:"", loves:[], hates:[], adult:false, debate:false, email:"" }, convos:{}, blocked:[] };
 try { const old = JSON.parse(localStorage.getItem(KEY)); if (old) data = old; } catch (e) {}
@@ -273,8 +384,12 @@ data.reports ||= [];
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} };
 
 let mode = "opposites";
-let partner = null;
+let current = null;          // the chat that is open: { id, partnerId, name, games, messages }
+let stopListening = null;    // call this to stop receiving the open chat's new messages
+let seen = new Set();        // ids of messages already on screen, so none shows twice
+let ticket = 0;              // each screen that loads from the server takes a number, so a slow answer never paints over a newer screen
 let turn = 0;
+let demoListener = null;
 
 // ---- Small helpers ----
 const $ = id => document.getElementById(id);
@@ -286,12 +401,263 @@ function el(tag, text, className) {
 }
 const ready = () => me.name.trim() && me.adult && me.loves.length + me.hates.length > 0;
 
+// A banner at the top for problems that have no better place on screen
+function notice(message) {
+  $("notice").textContent = message || "";
+  $("notice").hidden = !message;
+}
+// Turns technical errors into something a person can act on
+function friendly(e) {
+  const text = (e && e.message) || "";
+  if (/failed to fetch|networkerror|load failed/i.test(text)) return "Can't reach the server. Check your connection and try again.";
+  if (/already (been )?registered/i.test(text)) return "That email already has an account. Use log in instead.";
+  if (/rate limit|too many|security purposes/i.test(text)) return "Too many tries. Wait a minute and try again.";
+  if (/blocked/i.test(text)) return "You can't chat with this person.";
+  if (/row-level security|not allowed/i.test(text)) return "That is not allowed.";
+  return text || "Something went wrong. Please try again.";
+}
+function oops(e) { console.error(e); notice(friendly(e)); }
+// Switches a button off while its work is running, so a double tap cannot do it twice
+async function lock(button, work) {
+  button.disabled = true;
+  try { await work(); } finally { button.disabled = false; }
+}
+
+// ---- The two back ends ----
+// "demo" keeps everything in this browser. "live" talks to Supabase. The rest of the page does not care which one it is using.
+const CONFIGURED = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
+const LIVE = CONFIGURED && !!window.supabase;
+const sb = LIVE ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const REPLIES = ["Why do you think that?", "Give me one example.", "Fair point, but I’m not convinced."];
+
+function findClashes(a, b) {
+  return [...a.loves.filter(g => b.hates.includes(g)), ...a.hates.filter(g => b.loves.includes(g))];
+}
+function findShared(a, b) {
+  return [...a.loves.filter(g => b.loves.includes(g)), ...a.hates.filter(g => b.hates.includes(g))];
+}
+
+const demo = {
+  hasProfile: () => false,
+  async init() {},
+  async saveProfile() {},
+  async setAvatar() {},
+  async findMatches(kind) {
+    const compare = kind === "opposites" ? findClashes : findShared;
+    return USERS.filter(user => !data.blocked.includes(user.name))
+      .map(user => ({ id: user.name, name: user.name, games: compare(me, user) }))
+      .filter(match => match.games.length > 0)
+      .sort((a, b) => b.games.length - a.games.length);
+  },
+  async listChats() {
+    return Object.values(data.convos).map(c => ({ chatId: c.name, partnerId: c.name, name: c.name, games: c.games,
+      last: c.log.length ? c.log[c.log.length - 1].text : "" }));
+  },
+  async openChat(target) {
+    const c = data.convos[target.name] ||= { name: target.name, games: target.games, log: [] };
+    if (c.log.length === 0) { c.log.push({ text: `Let’s talk about ${c.games[0]}. What’s your take?`, mine: false }); save(); }
+    return { id: target.name, partnerId: target.name, name: target.name, games: c.games,
+      messages: c.log.map(m => ({ text: m.text, mine: m.mine })) };
+  },
+  async send(convo, text) {
+    data.convos[convo.id].log.push({ text, mine: true });
+    save();
+    setTimeout(() => {   // the other person is simulated
+      if (!demoListener || !current || current.id !== convo.id) return;
+      const reply = REPLIES[turn++ % REPLIES.length];
+      data.convos[convo.id].log.push({ text: reply, mine: false });
+      save();
+      demoListener({ text: reply, mine: false });
+    }, 900);
+    return { text, mine: true };
+  },
+  listen(convo, onMessage) { demoListener = onMessage; return () => { demoListener = null; }; },
+  async block(convo) { data.blocked.push(convo.partnerId); delete data.convos[convo.id]; save(); },
+  async report(convo, reason, details) {
+    data.reports.push({ at: new Date().toISOString(), who: convo.name, reason, details, context: data.convos[convo.id].log.slice(-10) });
+    save();
+  },
+  async createAccount(email) { me.email = email; save(); },
+  async logIn() { throw new Error("Log in needs Supabase. This is the demo."); },
+  async logOut() {},
+  async deleteAccount() {}
+};
+
+// Database errors that mean something specific to the person
+function dbError(e) {
+  if (e.code === "23505") return new Error("That username is taken.");
+  if (e.code === "23514") return new Error("Usernames need 2 to 20 characters.");
+  return e;
+}
+const HERE = () => location.origin + location.pathname;   // where the email links bring people back to
+
+const live = {
+  user: null,             // the signed-in person (a guest counts)
+  profileExists: false,   // has their profile been saved to the database yet?
+  pendingAvatar: null,    // a picture chosen before the profile exists; uploaded once it does
+
+  async init() {
+    const { data: { session } } = await sb.auth.getSession();
+    // Fires when someone clicks the link in their email, or signs in or out in another tab
+    sb.auth.onAuthStateChange((event, next) => setTimeout(() => live.authChanged(next), 0));
+    if (session) await live.load(session.user);
+    else { me.email = ""; me.pendingEmail = ""; }
+  },
+  async authChanged(session) {
+    const user = session && session.user;
+    if (!user) { live.user = null; live.profileExists = false; return; }
+    const changed = !live.user || live.user.id !== user.id || (live.user.email || "") !== (user.email || "");
+    if (!changed) { live.user = user; return; }
+    try { await live.load(user); redraw(); } catch (e) { oops(e); }
+  },
+  // Copies the saved profile (if there is one) into the page
+  async load(user) {
+    live.user = user;
+    me.email = user.email || "";
+    me.pendingEmail = user.new_email || "";
+    const { data: row, error } = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle();
+    if (error) throw error;
+    live.profileExists = !!row;
+    if (row) {
+      Object.assign(me, { name: row.username, avatar: row.avatar_url || "", loves: row.loves, hates: row.hates,
+        debate: row.open_to_debate, adult: row.adult_confirmed, termsAt: row.terms_accepted_at });
+    }
+    save();
+  },
+  // Guests get a login the first time they save something, not the moment they open the site
+  async ensureUser() {
+    if (live.user) return live.user;
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) return (live.user = session.user);
+    const { data: made, error } = await sb.auth.signInAnonymously();
+    if (error) throw error;
+    return (live.user = made.user);
+  },
+
+  hasProfile: () => live.profileExists,
+  async saveProfile() {
+    const user = await live.ensureUser();
+    const termsAt = me.adult ? (me.termsAt || new Date().toISOString()) : null;
+    const row = { id: user.id, username: me.name.trim(), loves: me.loves, hates: me.hates,
+      open_to_debate: me.debate, adult_confirmed: me.adult, terms_accepted_at: termsAt };
+    if (/^https?:/.test(me.avatar)) row.avatar_url = me.avatar;
+    const { error } = await sb.from("profiles").upsert(row);
+    if (error) throw dbError(error);
+    me.termsAt = termsAt;
+    live.profileExists = true;
+    save();
+    await live.uploadAvatar();
+  },
+  async setAvatar(blob) {
+    live.pendingAvatar = blob;
+    if (live.profileExists) await live.uploadAvatar();
+  },
+  async uploadAvatar() {
+    if (!live.pendingAvatar) return;
+    const blob = live.pendingAvatar;
+    const path = live.user.id + "/avatar.jpg";   // the policies only allow a folder named after your own id
+    const up = await sb.storage.from("avatars").upload(path, blob, { upsert: true, contentType: "image/jpeg" });
+    if (up.error) throw up.error;
+    const url = sb.storage.from("avatars").getPublicUrl(path).data.publicUrl + "?v=" + Date.now();   // ?v= makes browsers fetch the new picture
+    const { error } = await sb.from("profiles").update({ avatar_url: url }).eq("id", live.user.id);
+    if (error) throw error;
+    live.pendingAvatar = null;
+    me.avatar = url;
+    save();
+  },
+
+  async findMatches(kind) {
+    await live.saveProfile();   // matching runs in the database, so it must see your latest picks
+    const { data: rows, error } = await sb.rpc("find_matches", { kind });
+    if (error) throw error;
+    return rows.map(r => ({ id: r.id, name: r.username, games: r.games }));
+  },
+  async listChats() {
+    const { data: rows, error } = await sb.rpc("my_chats");
+    if (error) throw error;
+    return rows.map(r => ({ chatId: r.chat_id, partnerId: r.partner_id, name: r.partner_name, games: r.topic, last: r.last_body || "" }));
+  },
+  async openChat(target) {
+    let id = target.chatId;
+    if (!id) {
+      const { data: made, error } = await sb.rpc("start_chat", { p_other: target.partnerId, p_games: target.games });
+      if (error) throw error;
+      id = made;
+    }
+    const { data: rows, error } = await sb.from("messages").select("id, sender, body")
+      .eq("conversation_id", id).order("id", { ascending: false }).limit(200);
+    if (error) throw error;
+    const mine = (await live.ensureUser()).id;
+    return { id, partnerId: target.partnerId, name: target.name, games: target.games,
+      messages: rows.reverse().map(m => ({ id: m.id, text: m.body, mine: m.sender === mine })) };
+  },
+  async send(convo, text) {
+    const sender = (await live.ensureUser()).id;
+    const { data: row, error } = await sb.from("messages").insert({ conversation_id: convo.id, sender, body: text })
+      .select("id, body").single();
+    if (error) throw error;
+    return { id: row.id, text: row.body, mine: true };
+  },
+  // New messages arrive by themselves, no refreshing
+  listen(convo, onMessage) {
+    const channel = sb.channel("chat-" + convo.id)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: "conversation_id=eq." + convo.id },
+        payload => onMessage({ id: payload.new.id, text: payload.new.body, mine: payload.new.sender === live.user.id }))
+      .subscribe();
+    return () => sb.removeChannel(channel);
+  },
+  async block(convo) {
+    const { error } = await sb.from("blocks").insert({ blocker: live.user.id, blocked: convo.partnerId });
+    if (error && error.code !== "23505") throw error;   // 23505: already blocked, which is fine
+  },
+  async report(convo, reason, details) {
+    const { error } = await sb.rpc("report_user", { p_chat: convo.id, p_reason: reason, p_details: details || null });
+    if (error) throw error;
+  },
+
+  // A guest adds an email: Supabase sends a confirmation link, and the guest keeps their profile
+  async createAccount(email) {
+    await live.ensureUser();
+    const { error } = await sb.auth.updateUser({ email }, { emailRedirectTo: HERE() });
+    if (error) throw error;
+    me.pendingEmail = email;
+  },
+  // Coming back on another device or after clearing the browser: an emailed login link
+  async logIn(email) {
+    const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: HERE() } });
+    // Not saying whether the email has an account keeps other people's accounts private
+    if (error && !/signups? not allowed|not found/i.test(error.message)) throw error;
+  },
+  async logOut() { await sb.auth.signOut(); },
+  async deleteAccount() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return;   // never saved anything, nothing to delete
+    await sb.storage.from("avatars").remove([session.user.id + "/avatar.jpg"]);
+    const { error } = await sb.rpc("delete_my_account");
+    if (error) throw error;
+    await sb.auth.signOut({ scope: "local" });
+  }
+};
+const api = LIVE ? live : demo;
+
 // ---- Moving between screens ----
 const SCREENS = ["discover","chats","sides","profile","chat","report","reported","rules","privacy"];
-let previous = "sides";
+const LEGAL = ["rules", "privacy"];
+let previous = "sides";   // where "back" goes from rules and privacy
+let screenNow = "sides";
+function setUrl(page) {
+  try { history.replaceState(null, "", location.pathname + location.search + (page ? "#" + page : "")); } catch (e) {}
+}
 function go(screen) {
   SCREENS.forEach(id => $(id).hidden = id !== screen);
-  if (screen !== "rules" && screen !== "privacy") previous = screen;
+  screenNow = screen;
+  notice("");
+  if (LEGAL.includes(screen)) setUrl(screen);
+  else {
+    previous = screen;
+    // Leaving rules or privacy by any route also clears the address, so their links work again next time
+    if (LEGAL.includes(location.hash.slice(1))) setUrl("");
+  }
   const tab = ["chat","report","reported"].includes(screen) ? "chats" : screen;
   document.querySelectorAll("nav button").forEach(b => b.className = b.dataset.go === tab ? "green" : "");
   if (screen === "discover") drawMatches();
@@ -301,6 +667,8 @@ function go(screen) {
   if (screen === "report") drawReport();
   window.scrollTo(0, 0);
 }
+// Draws the current screen again, for when something arrived from the server
+function redraw() { if (["sides","profile","discover","chats"].includes(screenNow)) go(screenNow); }
 
 // ---- Profile screen ----
 function drawSides() {
@@ -308,9 +676,12 @@ function drawSides() {
   drawPicks();
   drawGames();
 }
+let armed = false;
 function drawProfile() {
   $("name").value = me.name;
   $("adult").checked = me.adult;
+  armed = false;
+  $("wipe").textContent = "delete my profile";
   drawAvatar();
   drawAccount();
 }
@@ -319,10 +690,21 @@ function drawAvatar() {
   $("avatar").textContent = me.avatar ? "" : (me.name[0] || "?");
 }
 function drawAccount() {
-  $("acct").textContent = me.email
-    ? "signed in as " + me.email + " (demo: saved in this browser only)"
-    : "you are browsing as a guest. add an email to keep your profile.";
-  $("email").hidden = $("create").hidden = !!me.email;
+  if (!LIVE) {
+    $("acct").textContent = me.email
+      ? "signed in as " + me.email + " (demo: saved in this browser only)"
+      : "you are browsing as a guest. add an email to keep your profile.";
+  } else if (me.email) {
+    $("acct").textContent = "signed in as " + me.email;
+  } else if (me.pendingEmail) {
+    $("acct").textContent = "waiting for you to confirm " + me.pendingEmail + ". until then you are a guest.";
+  } else {
+    $("acct").textContent = "you are browsing as a guest. add an email to keep your profile, or log in if you already have an account.";
+  }
+  const signedIn = !!me.email;
+  $("email").hidden = $("create").hidden = signedIn;
+  $("login").hidden = signedIn || !LIVE;
+  $("logout").hidden = !(signedIn && LIVE);
 }
 // Your current picks, shown as buttons you can tap to remove
 function drawPicks() {
@@ -332,7 +714,7 @@ function drawPicks() {
     me[list].forEach(name => {
       const button = el("button", name + " ×", color);
       button.setAttribute("aria-label", "Remove " + name);
-      button.onclick = () => { me[list] = me[list].filter(g => g !== name); save(); drawPicks(); drawGames(); };
+      button.onclick = () => { me[list] = me[list].filter(g => g !== name); changed(); drawPicks(); drawGames(); };
       chips.append(button);
     });
     if (me[list].length === 0) chips.append(el("span", "nothing yet"));
@@ -340,6 +722,15 @@ function drawPicks() {
     return group;
   });
   $("picks").replaceChildren(...groups);
+}
+
+// Saves locally right away, and to the database a moment after the last change
+let syncTimer;
+function changed() {
+  save();
+  if (!api.hasProfile()) return;   // the profile is first saved by "find my matches"
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => api.saveProfile().catch(oops), 600);
 }
 
 // The game list: a few at a time, filtered by what is typed in the search box
@@ -373,7 +764,7 @@ function choice(game, list, label, color) {
     } else {
       $("error").textContent = "That is the limit for now.";
     }
-    save();
+    changed();
     drawPicks();
     drawGames();
   };
@@ -384,28 +775,37 @@ function choice(game, list, label, color) {
 $("change").onclick = () => $("file").click();
 $("file").onchange = event => {
   const file = event.target.files[0];
+  event.target.value = "";   // so choosing the same file again still counts
   if (!file) return;
   const img = new Image();
+  img.onerror = () => { URL.revokeObjectURL(img.src); notice("That picture could not be read. Try another one."); };
   img.onload = () => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 96;
     const side = Math.min(img.width, img.height);
     canvas.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 96, 96);
-    me.avatar = canvas.toDataURL("image/jpeg", 0.8);
     URL.revokeObjectURL(img.src);
+    me.avatar = canvas.toDataURL("image/jpeg", 0.8);   // shown straight away
     save();
     drawAvatar();
+    canvas.toBlob(blob => api.setAvatar(blob).then(drawAvatar).catch(oops), "image/jpeg", 0.8);
   };
   img.src = URL.createObjectURL(file);
 };
 $("name").oninput = () => { me.name = $("name").value.trim(); save(); drawAvatar(); };
-$("adult").onchange = () => { me.adult = $("adult").checked; save(); };
-$("debate").onchange = () => { me.debate = $("debate").checked; save(); };
+// Once they leave the box, a changed name is saved (and checked for being taken)
+$("name").onchange = async () => {
+  $("profileError").textContent = "";
+  if (!api.hasProfile()) return;
+  try { await api.saveProfile(); } catch (e) { $("profileError").textContent = friendly(e); }
+};
+$("adult").onchange = () => { me.adult = $("adult").checked; changed(); };
+$("debate").onchange = () => { me.debate = $("debate").checked; changed(); };
 $("search").oninput = () => { shown = 8; drawGames(); };
 $("more").onclick = () => { shown += 8; drawGames(); };
 
 // Sends people to whichever screen still needs something, or on to their matches
-function tryMatch() {
+async function tryMatch() {
   $("error").textContent = "";
   $("profileError").textContent = "";
   if (me.loves.length + me.hates.length === 0) {
@@ -414,40 +814,50 @@ function tryMatch() {
   } else if (!me.name.trim()) {
     go("profile");
     $("profileError").textContent = "A username is needed to continue.";
+  } else if (me.name.trim().length < 2) {
+    go("profile");
+    $("profileError").textContent = "Usernames need 2 to 20 characters.";
   } else if (!me.adult) {
     go("profile");
     $("profileError").textContent = "You need to be 18 or older, and agree to the rules and privacy policy, to continue.";
   } else {
+    try { await api.saveProfile(); }
+    catch (e) { go("profile"); $("profileError").textContent = friendly(e); return; }
     go("discover");
   }
 }
-$("find").onclick = tryMatch;
-$("find2").onclick = tryMatch;
-$("create").onclick = () => {
+$("find").onclick = () => lock($("find"), tryMatch);
+$("find2").onclick = () => lock($("find2"), tryMatch);
+
+$("create").onclick = () => lock($("create"), async () => {
   const email = $("email").value.trim();
-  $("acctError").textContent = email.includes("@") ? "" : "That email does not look right.";
-  if (!email.includes("@")) return;
-  me.email = email;
-  save();
+  if (!email.includes("@")) { $("acctError").textContent = "That email does not look right."; return; }
+  try { await api.createAccount(email); } catch (e) { $("acctError").textContent = friendly(e); return; }
   drawAccount();
-};
-let armed = false;
-$("wipe").onclick = () => {
-  if (!armed) { armed = true; $("wipe").textContent = "tap again to delete everything"; return; }
+  $("acctError").textContent = LIVE ? "Check your inbox: we sent a link to confirm " + email + "." : "";
+});
+$("login").onclick = () => lock($("login"), async () => {
+  const email = $("email").value.trim();
+  if (!email.includes("@")) { $("acctError").textContent = "That email does not look right."; return; }
+  try { await api.logIn(email); } catch (e) { $("acctError").textContent = friendly(e); return; }
+  $("acctError").textContent = "If that email has an account, a login link is on its way.";
+});
+$("logout").onclick = () => lock($("logout"), async () => {
+  try { await api.logOut(); } catch (e) { oops(e); return; }
   try { localStorage.removeItem(KEY); } catch (e) {}
   location.reload();
-};
-
-// ---- Matching ----
-function findClashes(a, b) {
-  return [...a.loves.filter(g => b.hates.includes(g)), ...a.hates.filter(g => b.loves.includes(g))];
-}
-function findShared(a, b) {
-  return [...a.loves.filter(g => b.loves.includes(g)), ...a.hates.filter(g => b.hates.includes(g))];
-}
+});
+$("wipe").onclick = () => lock($("wipe"), async () => {
+  if (!armed) { armed = true; $("wipe").textContent = "tap again to delete everything"; return; }
+  try { await api.deleteAccount(); }
+  catch (e) { armed = false; $("wipe").textContent = "delete my profile"; oops(e); return; }
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  location.reload();
+});
 
 // ---- Discover screen ----
-function drawMatches() {
+async function drawMatches() {
+  const mine = ++ticket;
   const opposites = mode === "opposites";
   $("tabOpposites").className = "grow " + (opposites ? "rust" : "");
   $("tabShared").className = "grow " + (opposites ? "" : "green");
@@ -461,16 +871,16 @@ function drawMatches() {
     return;
   }
 
-  const compare = opposites ? findClashes : findShared;
-  const found = USERS.filter(user => !data.blocked.includes(user.name))
-    .map(user => ({ user, games: compare(me, user) }))
-    .filter(match => match.games.length > 0)
-    .sort((a, b) => b.games.length - a.games.length);
+  $("results").replaceChildren(el("p", "looking…"));
+  let found;
+  try { found = await api.findMatches(mode); }
+  catch (e) { if (mine === ticket) $("results").replaceChildren(el("p", friendly(e))); return; }
+  if (mine !== ticket) return;   // they moved on while we waited
 
-  const cards = found.map(({ user, games }) => {
+  const cards = found.map(match => {
     const card = el("div", "", "card");
-    card.append(el("strong", user.name));
-    games.forEach(game => {
+    card.append(el("strong", match.name));
+    match.games.forEach(game => {
       const iLove = me.loves.includes(game);
       const text = opposites
         ? `${game}: you ${iLove ? "love" : "hate"} it, they ${iLove ? "hate" : "love"} it`
@@ -478,7 +888,7 @@ function drawMatches() {
       card.append(el("span", text));
     });
     const button = el("button", opposites ? "Start the argument" : "Start chatting", "green");
-    button.onclick = () => openChat(user, games);
+    button.onclick = () => lock(button, () => openChat({ partnerId: match.id, name: match.name, games: match.games }));
     card.append(button);
     return card;
   });
@@ -487,12 +897,19 @@ function drawMatches() {
 }
 
 // ---- Chats screen ----
-function drawChats() {
-  const cards = Object.values(data.convos).map(convo => {
+async function drawChats() {
+  const mine = ++ticket;
+  $("chatlist").replaceChildren(el("p", "looking…"));
+  let chats;
+  try { chats = await api.listChats(); }
+  catch (e) { if (mine === ticket) $("chatlist").replaceChildren(el("p", friendly(e))); return; }
+  if (mine !== ticket) return;
+
+  const cards = chats.map(chat => {
     const card = el("div", "", "card");
-    card.append(el("strong", convo.name), el("span", convo.log.length ? convo.log[convo.log.length - 1].text : "no messages yet"));
+    card.append(el("strong", chat.name), el("span", chat.last || "no messages yet"));
     const button = el("button", "Open chat", "green");
-    button.onclick = () => openChat(USERS.find(u => u.name === convo.name), convo.games);
+    button.onclick = () => lock(button, () => openChat({ chatId: chat.chatId, partnerId: chat.partnerId, name: chat.name, games: chat.games }));
     card.append(button);
     return card;
   });
@@ -500,35 +917,43 @@ function drawChats() {
   if (cards.length === 0) $("chatlist").append(el("p", "No chats yet. Find someone in discover."));
 }
 
-// ---- One chat (the other person is simulated) ----
-const REPLIES = ["Why do you think that?", "Give me one example.", "Fair point, but I’m not convinced."];
-
-function openChat(user, games) {
-  partner = user;
-  const convo = data.convos[user.name] ||= { name: user.name, games, log: [] };
-  $("who").textContent = user.name;
+// ---- One chat ----
+async function openChat(target) {
+  const mine = ++ticket;
+  let convo;
+  try { convo = await api.openChat(target); } catch (e) { oops(e); return; }
+  if (mine !== ticket) return;
+  leaveChat();
+  current = convo;
+  seen = new Set();
+  $("who").textContent = convo.name;
   $("topic").textContent = "Topic: " + convo.games.join(", ");
-  $("log").replaceChildren(el("p", "Demo: this person is simulated."),
-    ...convo.log.map(m => el("div", m.text, m.mine ? "msg mine" : "msg")));
+  $("log").replaceChildren(...(LIVE ? [] : [el("p", "Demo: this person is simulated.")]));
+  convo.messages.forEach(addMessage);
   $("nudge").hidden = true;
+  stopListening = api.listen(convo, m => addMessage(m));
   go("chat");
-  if (convo.log.length === 0) say(`Let’s talk about ${convo.games[0]}. What’s your take?`);
 }
-function say(text, mine) {
-  data.convos[partner.name].log.push({ text, mine: !!mine });
-  save();
-  $("log").append(el("div", text, mine ? "msg mine" : "msg"));
+function leaveChat() {
+  if (stopListening) stopListening();
+  stopListening = null;
+  current = null;
+}
+function addMessage(m) {
+  if (m.id != null) { if (seen.has(m.id)) return; seen.add(m.id); }   // the server can echo our own message back
+  $("log").append(el("div", m.text, m.mine ? "msg mine" : "msg"));
+  if ($("form").scrollIntoView) $("form").scrollIntoView({ block: "nearest" });
 }
 function nudge(message) {
   $("nudge").textContent = message;
   $("nudge").hidden = false;
 }
 
-$("form").onsubmit = event => {
+$("form").onsubmit = async event => {
   event.preventDefault();   // stops the page from reloading
   const text = $("text").value.trim();
-  if (!text) return;
-  say(text, true);
+  const convo = current;
+  if (!text || !convo) return;
   $("text").value = "";
   $("text").style.height = "";
 
@@ -536,10 +961,13 @@ $("form").onsubmit = event => {
   $("nudge").hidden = true;
   if (insult) nudge("Getting heated? That's (mostly) fine; just remember to be kind.");
 
-  const talkingTo = partner;
-  setTimeout(() => {
-    if (partner && partner === talkingTo) say(REPLIES[turn++ % REPLIES.length]);
-  }, 900);
+  try {
+    const sent = await api.send(convo, text);
+    if (current === convo) addMessage(sent);
+  } catch (e) {
+    if (current === convo) $("text").value = text;   // give them their words back
+    oops(e);
+  }
 };
 // The message box grows as you type (up to 6 lines). Enter sends on a computer; Shift+Enter or a touch screen's Enter makes a new line.
 $("text").oninput = () => {
@@ -553,23 +981,22 @@ $("text").onkeydown = event => {
     $("form").requestSubmit();
   }
 };
-$("leave").onclick = () => { partner = null; go("chats"); };
-$("report").onclick = () => go("report");
-function blockPartner() {
-  data.blocked.push(partner.name);
-  delete data.convos[partner.name];
-  save();
-  partner = null;
+$("leave").onclick = () => { leaveChat(); go("chats"); };
+$("reportBtn").onclick = () => { if (current) go("report"); };
+async function blockPartner() {
+  if (!current) return;
+  try { await api.block(current); } catch (e) { oops(e); return; }
+  leaveChat();
   go("chats");
 }
-$("block").onclick = blockPartner;
+$("block").onclick = () => lock($("block"), blockPartner);
 
 // ---- Reports ----
 const REASONS = ["harassment or threats", "hate or discrimination", "sexual content", "someone who seems under 18",
   "sharing personal information", "spam or scams", "someone seems to be in danger", "something else"];
 
 function drawReport() {
-  $("reportWho").textContent = "Reporting " + partner.name + ". The last messages of this chat are sent with the report so we can see what happened.";
+  $("reportWho").textContent = "Reporting " + current.name + ". The last messages of this chat are sent with the report so we can see what happened.";
   $("reasons").replaceChildren(...REASONS.map(reason => {
     const label = document.createElement("label");
     const radio = document.createElement("input");
@@ -582,26 +1009,18 @@ function drawReport() {
   $("details").value = "";
   $("reportError").textContent = "";
 }
-// For now a report is only saved in this browser. When Supabase is connected, this is where it goes into the reports table.
-function sendReport(report) {
-  data.reports.push(report);
-  save();
-}
-$("sendReport").onclick = () => {
+$("sendReport").onclick = () => lock($("sendReport"), async () => {
   const picked = document.querySelector("input[name=reason]:checked");
   if (!picked) { $("reportError").textContent = "Pick a reason to continue."; return; }
-  sendReport({
-    at: new Date().toISOString(),
-    who: partner.name,
-    reason: picked.value,
-    details: $("details").value.trim().slice(0, 500),
-    context: data.convos[partner.name].log.slice(-10)
-  });
-  $("reportedText").textContent = "Your report about " + partner.name + " was saved. Thank you for helping keep provoke friendly. (Demo: it is stored in this browser only.)";
+  const convo = current;
+  try { await api.report(convo, picked.value, $("details").value.trim().slice(0, 500)); }
+  catch (e) { $("reportError").textContent = friendly(e); return; }
+  $("reportedText").textContent = "Your report about " + convo.name + " was saved. Thank you for helping keep provoke friendly."
+    + (LIVE ? "" : " (Demo: it is stored in this browser only.)");
   go("reported");
-};
+});
 $("cancelReport").onclick = () => go("chat");
-$("blockAfter").onclick = blockPartner;
+$("blockAfter").onclick = () => lock($("blockAfter"), blockPartner);
 $("backToChat").onclick = () => go("chat");
 
 // ---- Rules and privacy policy (draft: have it checked before you rely on it) ----
@@ -632,14 +1051,19 @@ function fillLegal(id, items) {
 }
 fillLegal("rulesText", RULES);
 fillLegal("privacyText", PRIVACY);
-document.querySelectorAll(".backLegal").forEach(b => b.onclick = () => {
-  history.replaceState(null, "", location.pathname + location.search);
-  go(previous);
+document.querySelectorAll(".backLegal").forEach(b => b.onclick = () => go(previous));
+// The rules and privacy links work by themselves. Relying on the address bar alone fails when the
+// address already says #rules (the link then changes nothing), so every such click goes straight to the screen.
+document.addEventListener("click", event => {
+  const link = event.target.closest && event.target.closest("a[href^='#']");
+  if (!link) return;
+  const page = link.getAttribute("href").slice(1);
+  if (LEGAL.includes(page)) { event.preventDefault(); go(page); }
 });
-// Links like provoke.pages.dev/#privacy open these pages directly
+// Links like provoke.pages.dev/#privacy open these pages directly, and the browser's back button still works
 function route() {
   const page = location.hash.slice(1);
-  if (page === "rules" || page === "privacy") go(page);
+  if (LEGAL.includes(page) && $(page).hidden) go(page);
 }
 window.onhashchange = route;
 
@@ -647,8 +1071,19 @@ window.onhashchange = route;
 $("tabOpposites").onclick = () => { mode = "opposites"; drawMatches(); };
 $("tabShared").onclick = () => { mode = "shared"; drawMatches(); };
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(b.dataset.go));
-go(ready() ? "discover" : "sides");
-route();
+
+(async function start() {
+  // Draw straight away from what the browser remembers, then let the server correct it
+  const wasReady = ready();
+  go(wasReady ? "discover" : "sides");
+  route();
+  const back = new URLSearchParams(location.hash.slice(1));   // an expired or used email link comes back with an error in the address
+  try { await api.init(); } catch (e) { oops(e); return; }
+  if (!wasReady && ready() && screenNow === "sides") go("discover");   // a returning account arrived with its picks
+  else if (LIVE) redraw();
+  if (CONFIGURED && !LIVE) notice("The Supabase library did not load, so this is running in demo mode.");
+  if (back.get("error_description")) notice("That email link did not work (it may have expired). Ask for a new one.");
+})();
 </script>
 </body>
 </html>
