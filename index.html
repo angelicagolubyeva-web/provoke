@@ -173,7 +173,7 @@ const FREE_LIMIT = 5;                     // picks allowed per side; a paid tier
 // Supabase. The key is the "publishable" one (Project Settings > API Keys). It is made to be public.
 // Never paste a "secret" key here. While the key is empty the site runs as a demo with pretend people.
 const SUPABASE_URL = "https://qpwegmkqnixmgdruomaz.supabase.co";
-const SUPABASE_KEY = "sb_publishable_d4WNkYi3eAEaVUnI6qqVcw_GbSHtnOO";
+const SUPABASE_KEY = "";
 
 // ---- Games ----
 // One game per line, between the quotes. "Name|alias alias": the aliases only help the search find it
@@ -1198,7 +1198,10 @@ async function syncProfile() {
     loves: me.loves, hates: me.hates, open_to_debate: me.debate, adult_confirmed: me.adult };
   if (me.termsAt) row.terms_accepted_at = me.termsAt;
   const { error } = await sb.from("profiles").upsert(row);
-  if (error) return error.code === "23505" ? "That username is taken." : "Your profile could not be saved.";
+  if (error) {
+    console.error("Profile save failed:", error);
+    return error.code === "23505" ? "That username is taken." : "Your profile could not be saved (" + error.message + ").";
+  }
   return "";
 }
 
@@ -1445,7 +1448,7 @@ async function drawMatches() {
   let found;
   if (LIVE) {          // the database does the matching (the find_matches function)
     const { data: rows, error } = await sb.rpc("find_matches", { kind: mode });
-    if (error) { $("results").replaceChildren(el("p", "Matches could not be loaded. Try again in a moment.")); return; }
+    if (error) { console.error(error); $("results").replaceChildren(el("p", "Matches could not be loaded (" + error.message + ").")); return; }
     found = rows.map(r => ({ user: { id: r.id, name: r.username }, games: r.games }));
   } else {
     const compare = opposites ? findClashes : findShared;
@@ -1549,7 +1552,8 @@ async function openChat(user, games) {
       log = convo.log;
     }
   } catch (e) {
-    notice("The chat could not be opened. Try again in a moment.");
+    console.error(e);
+    notice("The chat could not be opened (" + (e.message || "unknown reason") + ").");
     return;
   }
   partner = user;
@@ -1585,7 +1589,7 @@ $("form").onsubmit = async event => {
   $("text").style.height = "";
   if (LIVE) {
     const { error } = await sb.from("messages").insert({ conversation_id: live.convoId, sender: uid, body: text });
-    if (error) { nudge("Your message could not be sent."); $("text").value = text; return; }
+    if (error) { console.error(error); nudge("Your message could not be sent (" + error.message + ")."); $("text").value = text; return; }
     chatLog.push({ text, mine: true });
     $("log").append(el("div", text, "msg mine"));
   } else {
