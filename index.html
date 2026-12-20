@@ -534,7 +534,7 @@ $("form").onsubmit = event => {
 
   const insult = /\b(idiot|stupid|moron|shut up)\b/i.test(text);
   $("nudge").hidden = true;
-  if (insult) nudge("Getting heated? Walking each other through your reasoning can help.");
+  if (insult) nudge("Getting heated? That's (mostly) fine; just remember to be kind.");
 
   const talkingTo = partner;
   setTimeout(() => {
@@ -606,7 +606,7 @@ $("backToChat").onclick = () => go("chat");
 
 // ---- Rules and privacy policy (draft: have it checked before you rely on it) ----
 const RULES = [
-  ["tl;dr be smart and don't get yourself or the dev in trouble."],
+  ["tl;dr", "be smart and don't get yourself or the dev in trouble :D"],
   ["be 18 or older", "provoke is for adults only."],
   ["ad hominem", "to keep the platform fun, avoid attacking the person instead of their argument. free speech and enthusiastic discussion are the point, and heated debates are welcome. threats and harassment are not."],
   ["no hate", "criticize ideas all you like, but do not attack users for who they are: race, religion, sexuality, gender, disability or nationality."],
