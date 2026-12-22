@@ -19,7 +19,7 @@
   main { box-sizing:border-box; max-width:100%; width:420px; margin:0 auto; padding:40px 20px 60px; }
   /* Keeps the column an odd number of squares wide so its edges land on grid lines at any screen width */
   @supports (width: round(down, 100px, 40px)) { main { width:min(420px, round(down, 100% - 20px, 40px) + 20px); } }
-  section, #results, #games, #chatlist, #picks, .stack, .legal { display:flex; flex-direction:column; gap:20px; }
+  section, #feedList, #myTakes, #chatlist, .stack, .legal { display:flex; flex-direction:column; gap:20px; }
   [hidden] { display:none !important; }
   h1, h2, p { margin:0; }
   h1 { font-family:var(--head); font-weight:400; font-size:28px; line-height:40px; padding:0 20px; color:var(--card); background:var(--copper); border-radius:6px; }
@@ -27,6 +27,7 @@
   input, button, textarea { box-sizing:border-box; font:inherit; text-transform:inherit; color:inherit; height:40px; padding:0 20px; border:1px solid var(--edge); border-radius:6px; background:var(--card); }
   input[type=checkbox], input[type=radio] { width:20px; height:20px; padding:0; margin:0; accent-color:var(--green); }
   button { cursor:pointer; font-weight:700; }
+  button:disabled { opacity:.5; cursor:default; }
   label { display:flex; align-items:flex-start; gap:20px; min-height:20px; }
   a { color:inherit; }
   textarea { display:block; height:40px; max-height:140px; padding:9px 20px; resize:none; }
@@ -46,26 +47,29 @@
   .row { display:flex; gap:20px; }
   .grow { flex:1; min-width:0; }
   /* One game: a 60px card with the name and both buttons centered on the same line */
-  .pick { box-sizing:border-box; min-height:60px; align-items:center; gap:10px; padding:10px 10px 10px 20px; border-radius:6px; background:var(--card); }
-  .pick span { overflow-wrap:anywhere; }
-  .chips { display:flex; flex-wrap:wrap; gap:20px; }
-  #filters { display:flex; flex-direction:column; gap:10px; }
-  #filters summary { cursor:pointer; line-height:40px; }
-  #filters p { margin:10px 0 0; }
-  .filterChips { display:flex; flex-wrap:wrap; gap:10px; }
-  .chip { height:32px; padding:0 12px; }
-  .chips span { line-height:40px; }
   #details { height:100px; max-height:none; overflow-y:auto; text-transform:none; }
   footer { display:flex; gap:20px; margin-top:40px; }
-  .pick button { width:80px; padding:0; }
   .pic { align-items:center; }
   .avatar { flex:none; width:60px; height:60px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; border-radius:6px; background:var(--copper) center / cover; color:var(--card); font-family:var(--head); font-size:28px; }
   .send { width:100px; padding:0; }
-  #error:empty, #profileError:empty, #reportError:empty, #acctError:empty { display:none; }
-  .topic { display:flex; flex-direction:column; overflow-wrap:anywhere; }
-  .topic .clash { color:var(--rust); } .topic .agree { color:var(--green); }
+  #postError:empty, #feedError:empty, #profileError:empty, #reportError:empty, #acctError:empty { display:none; }
   .card { display:flex; flex-direction:column; padding:20px; border-radius:6px; background:var(--card); overflow-wrap:anywhere; }
   .card button { margin-top:20px; }
+  .chips { display:flex; flex-wrap:wrap; gap:10px; }
+  .chip { height:32px; padding:0 12px; }
+  /* One take: who and when on top, the take itself in its own case, then the buttons */
+  .take { gap:10px; }
+  .take .meta { align-items:center; gap:10px; }
+  .take .meta .avatar { width:40px; height:40px; font-size:20px; }
+  .take .meta small { font-size:13px; opacity:.75; white-space:nowrap; }
+  .take .body { text-transform:none; font-size:18px; line-height:26px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .take .row button { margin-top:10px; }
+  .take .quiet { flex:none; width:100px; padding:0; background:transparent; }
+  .cat { color:var(--copper); }
+  #takeText { height:120px; max-height:none; text-transform:none; }
+  .count { align-self:flex-end; font-size:13px; }
+  .count.over { color:var(--rust); font-weight:700; }
+  .about { padding:10px 20px; border-left:4px solid var(--copper); border-radius:6px; background:var(--card); text-transform:none; white-space:pre-wrap; overflow-wrap:anywhere; }
   .msg { text-transform:none; white-space:pre-wrap; max-width:280px; box-sizing:border-box; padding:10px 20px; border-radius:6px; background:var(--card); overflow-wrap:anywhere; }
   .mine { align-self:flex-end; background:var(--green); color:#fff; }
   .nudge { padding:20px; border-radius:6px; background:var(--copper); color:var(--card); }
@@ -76,30 +80,33 @@
 <main>
   <header class="brand"><div class="name">provoke</div><p>find someone who disagrees with you</p></header>
   <nav>
-    <button data-go="discover">discover</button>
+    <button data-go="feed">takes</button>
+    <button data-go="post">post</button>
     <button data-go="chats">chats</button>
-    <button data-go="sides">sides</button>
     <button data-go="profile">profile</button>
   </nav>
   <div id="notice" class="nudge" role="status" hidden></div>
 
-  <section id="sides" hidden>
-    <h1>pick your sides</h1>
-    <div id="picks"></div>
-    <details id="filters">
-      <summary id="filterCount">filter games</summary>
-      <p>type</p>
-      <div id="typeChips" class="filterChips"></div>
-      <p>theme</p>
-      <div id="themeChips" class="filterChips"></div>
-      <button id="clearFilters" type="button" hidden>clear filters</button>
-    </details>
-    <input id="search" aria-label="Search games" placeholder="search games, like hoi4 or elden ring">
-    <div id="games"></div>
-    <button id="more">show more</button>
-    <label><input type="checkbox" id="debate"> i am open to debate</label>
-    <p id="error" role="alert"></p>
-    <button id="find" class="green">find my matches</button>
+  <section id="feed" hidden>
+    <h1>hot takes</h1>
+    <div id="feedCats" class="chips" role="group" aria-label="Show one category"></div>
+    <p id="feedError" role="alert"></p>
+    <div id="feedList"></div>
+    <button id="moreTakes" hidden>older takes</button>
+  </section>
+
+  <section id="post" hidden>
+    <h1>post a hot take</h1>
+    <p>say something people will want to argue with. about things, not about people.</p>
+    <textarea id="takeText" aria-label="Your hot take" placeholder="pineapple belongs on pizza and i will not be taking questions" maxlength="280"></textarea>
+    <span id="takeCount" class="count">0/280</span>
+    <p>category</p>
+    <div id="catPick" class="chips" role="radiogroup" aria-label="Category"></div>
+    <p id="postError" role="alert"></p>
+    <p id="takesLeft"></p>
+    <button id="postTake" class="green">post it</button>
+    <h2>your takes</h2>
+    <div id="myTakes"></div>
   </section>
 
   <section id="profile" hidden>
@@ -108,7 +115,7 @@
     <input id="name" aria-label="Username" placeholder="username" maxlength="20">
     <label><input type="checkbox" id="adult"> <span>i am 18 or older and agree to the <a href="#rules">rules</a> and <a href="#privacy">privacy policy</a></span></label>
     <p id="profileError" role="alert"></p>
-    <button id="find2" class="green">find my matches</button>
+    <button id="enter" class="green">see the takes</button>
     <h2>optional extras</h2>
     <div class="row pic">
       <div id="avatar" class="avatar"></div>
@@ -124,12 +131,6 @@
     <button id="wipe" class="rust">delete my profile</button>
   </section>
 
-  <section id="discover" hidden>
-    <h1>your matches</h1>
-    <div class="row"><button id="tabOpposites">opposites</button><button id="tabShared">shared</button></div>
-    <div id="results"></div>
-  </section>
-
   <section id="chats" hidden>
     <h1>your chats</h1>
     <div id="chatlist"></div>
@@ -138,7 +139,7 @@
   <section id="chat" hidden>
     <h2 id="who"></h2>
     <div class="row"><button id="reportBtn" class="grow">report</button><button id="block" class="grow rust">block</button></div>
-    <div id="topic" class="topic"></div>
+    <div id="topic" class="about" hidden></div>
     <section id="log" aria-live="polite"></section>
     <div id="nudge" class="nudge" role="status" hidden></div>
     <form id="form" class="row">
@@ -147,6 +148,7 @@
     </form>
     <button id="leave">back to chats</button>
   </section>
+
   <section id="report" hidden>
     <h1>report</h1>
     <p id="reportWho"></p>
@@ -161,7 +163,7 @@
     <h1>thank you</h1>
     <p id="reportedText"></p>
     <button id="blockAfter" class="rust">block this person</button>
-    <button id="backToChat">back to chat</button>
+    <button id="backAfter">back</button>
   </section>
 
   <section id="rules" hidden>
@@ -183,992 +185,43 @@
 // ---- Edit these ----
 const OPERATOR = "emmonimou";            // who runs the site (shown in the privacy policy)
 const CONTACT = "emmonimou@gmail.com"; // where people reach you
-const FREE_LIMIT = 10;                    // picks allowed per side; a paid tier could raise this
+const DAILY_TAKES = 3;                    // takes each person can post per 24 hours (also set in supabase-update-7.sql)
+const TAKE_MAX = 280;                     // longest take, in characters (the database also allows up to 280)
+// The categories, in the order shown. The database has the same list (supabase-update-7.sql, part 1):
+// to add one, add it in both places.
+const CATEGORIES = ["life", "food", "movies & tv", "music", "tech", "sports", "books", "games", "work & school", "random"];
 
 // Supabase. The key is the "publishable" one (Project Settings > API Keys). It is made to be public.
 // Never paste a "secret" key here. While the key is empty the site runs as a demo with pretend people.
 const SUPABASE_URL = "https://qpwegmkqnixmgdruomaz.supabase.co";
 const SUPABASE_KEY = "sb_publishable_d4WNkYi3eAEaVUnI6qqVcw_GbSHtnOO";
 
-// ---- Games ----
-// One game per line, between the quotes. "Name|alias alias": the aliases only help the search find it
-// (so "hoi4" finds Hearts of Iron IV). The first ones are the ones shown before anyone types.
-// To add a game, copy a line, change it, and keep the comma at the end.
-const RAW_GAMES = [
-  "Counter-Strike 2|cs2 csgo cs go|sh cp",
-  "Dota 2||st mb fa cp",
-  "PUBG: Battlegrounds|pubg|sh mb ow cp",
-  "Grand Theft Auto V|gta 5 gta v|ac ow sr",
-  "Grand Theft Auto VI|gta 6 gta vi gta6|ac ow sr",
-  "Minecraft||si su ow co",
-  "Fortnite||sh mb cp",
-  "Valorant||sh cp",
-  "League of Legends|lol|st mb fa cp",
-  "Elden Ring||rpg ac fa ow",
-  "Baldur's Gate 3|bg3|rpg st fa sr",
-  "Bodycam||sh cp in",
-  "Cyberpunk 2077||sh rpg sf ow sr",
-  "The Witcher 3: Wild Hunt|witcher 3|rpg ac fa ow sr",
-  "Red Dead Redemption 2|rdr2|sh ac wa ow sr",
-  "Skyrim|elder scrolls v|rpg ac fa ow",
-  "Stardew Valley||si co in",
-  "Terraria||ac pl su in",
-  "Hollow Knight||ac pl fa in",
-  "Hades||rpg ac fa in",
-  "Marvel Rivals||sh sf cp",
-  "Battlefield 6|bf6|sh wa cp",
-  "Delta Force||sh wa cp",
-  "Helldivers 2||sh sf",
-  "Apex Legends|apex|sh mb sf cp",
-  "Tom Clancy's Rainbow Six Siege X|rainbow six siege r6 siege x|sh cp",
-  "Rust||sh su ow cp",
-  "Banana||si in",
-  "Bongo Cat||si co in",
-  "Escape from Duckov|duckov|sh su in",
-  "Elden Ring Nightreign||rpg ac fa",
-  "Stellar Blade||ac sf sr",
-  "Black Myth: Wukong|wukong|rpg ac fa sr",
-  "Palworld||ac su fa ow",
-  "Lethal Company||su ho sf in",
-  "Rocket League||sp ra cp",
-  "Among Us||pa cp in",
-  "Call of Duty|cod|sh wa cp",
-  "The Sims|sims|si co",
-  "Portal 2||pu sf sr",
-  "Roblox||si pa co",
-  "Genshin Impact|genshin|rpg ac fa ow",
-  "Clair Obscur: Expedition 33|expedition 33|rpg fa sr",
-  "Hearts of Iron IV|hoi4 hoi 4|st wa",
-  "Hearts of Iron III|hoi3|st wa",
-  "Europa Universalis IV|eu4|st wa",
-  "Europa Universalis V|eu5|st wa",
-  "Crusader Kings III|ck3|rpg st wa sr",
-  "Crusader Kings II|ck2|rpg st wa",
-  "Victoria 3|vic3|st wa",
-  "Victoria 2|vic2|st wa",
-  "Stellaris||st sf",
-  "Imperator: Rome||st wa",
-  "Total War: Warhammer III|tww3|st fa",
-  "Total War: Warhammer II|tww2|st fa",
-  "Total War: Rome II||st wa",
-  "Total War: Shogun 2||st wa",
-  "Total War: Three Kingdoms||st wa",
-  "Medieval II: Total War|medieval 2|st wa",
-  "Rome: Total War||st wa",
-  "Sid Meier's Civilization VI|civ6 civ 6|st wa cp",
-  "Sid Meier's Civilization VII|civ7 civ 7|st wa",
-  "Sid Meier's Civilization V|civ5 civ 5|st wa",
-  "Age of Empires II|aoe2|st wa cp re",
-  "Age of Empires IV|aoe4|st wa cp",
-  "Age of Mythology||st fa wa",
-  "StarCraft II|sc2|st sf cp",
-  "Company of Heroes 3||st wa",
-  "Mount & Blade II: Bannerlord|bannerlord|rpg st ac wa ow",
-  "Mount & Blade: Warband|warband|rpg st ac wa ow",
-  "Steel Division 2||st wa",
-  "Wargame: Red Dragon||st wa",
-  "Command: Modern Operations|cmo|st si wa",
-  "Panzer Corps 2||st wa",
-  "Gates of Hell: Ostfront||st wa",
-  "Men of War: Assault Squad 2||st wa",
-  "Supreme Commander: Forged Alliance|supcom faf|st sf re",
-  "Sins of a Solar Empire||st sf",
-  "Endless Space 2||st sf",
-  "Distant Worlds 2||st sf",
-  "Aurora 4X||st sf in",
-  "Anno 1800||st si wa",
-  "Cities: Skylines||st si co",
-  "Cities: Skylines II||st si co",
-  "Transport Fever 2||st si",
-  "Factorio||st si sf in",
-  "Satisfactory||st si sf ow",
-  "Dyson Sphere Program||st si sf in",
-  "Oxygen Not Included|oni|st si su sf in",
-  "RimWorld||st si su sf sr in",
-  "Dwarf Fortress||st si su fa in",
-  "Kenshi||rpg su ow in",
-  "Project Zomboid||su ho in",
-  "Kerbal Space Program|ksp|si sf in",
-  "Space Engineers||si sf ow",
-  "Elite Dangerous||si mm sf ow",
-  "No Man's Sky||ac su sf ow",
-  "EVE Online||st mm sf cp",
-  "X4: Foundations|x4|st si sf ow",
-  "Stationeers||si su sf in",
-  "Frostpunk||st si su sr",
-  "Frostpunk 2||st si su sr",
-  "Manor Lords||st si wa in",
-  "Timberborn||st si co in",
-  "Going Medieval||st si su wa in",
-  "Prison Architect||st si in",
-  "Planet Zoo||si co",
-  "Planet Coaster||si co",
-  "Football Manager 26|fm fm26 football manager|st sp si",
-  "Out of the Park Baseball|ootp|st sp si",
-  "Battle Brothers||rpg st wa in",
-  "Northgard||st fa",
-  "They Are Billions||st su sf",
-  "Mechabellum||st sf cp in",
-  "Wardogs||st in",
-  "Warhammer 40,000: Dawn of War|dow|st sf wa",
-  "Warhammer 40,000: Space Marine 2|space marine 2|sh ac sf",
-  "Warhammer 40,000: Darktide|darktide|sh ac sf",
-  "Warhammer 40,000: Rogue Trader||rpg st sf sr",
-  "Warhammer: Vermintide 2||ac fa",
-  "BattleTech||st sf",
-  "XCOM 2||st sf",
-  "XCOM: Enemy Unknown||st sf",
-  "Into the Breach||st pu sf in",
-  "Slay the Spire||st cb fa in",
-  "Slay the Spire 2||st cb fa in",
-  "Balatro||st cb in",
-  "Vampire Survivors||ac in re",
-  "Risk of Rain 2||sh ac sf in",
-  "Dead Cells||ac pl fa in",
-  "Noita||ac pl fa in",
-  "The Binding of Isaac: Rebirth|isaac tboi|sh ac in",
-  "Enter the Gungeon||sh ac in",
-  "Cult of the Lamb||ac si fa co in",
-  "Brotato||sh ac in",
-  "Hades II||rpg ac fa in",
-  "Arma 3||sh si wa ow",
-  "Arma Reforger||sh si wa",
-  "Squad||sh wa cp",
-  "Hell Let Loose||sh wa cp",
-  "Squad 44|post scriptum ps|sh wa cp",
-  "War Thunder||sh si wa cp",
-  "World of Tanks|wot|sh wa cp",
-  "World of Warships|wows|sh wa cp",
-  "DCS World|dcs|si wa",
-  "IL-2 Sturmovik: Great Battles||si wa",
-  "Foxhole||sh st wa cp",
-  "Escape from Tarkov|tarkov eft|sh su cp",
-  "Insurgency: Sandstorm||sh wa cp",
-  "Ready or Not||sh",
-  "Hunt: Showdown 1896|hunt showdown|sh cp",
-  "Payday 3||sh",
-  "Payday 2||sh",
-  "Deep Rock Galactic|drg|sh sf",
-  "Killing Floor 2||sh ho",
-  "Left 4 Dead 2|l4d2|sh ho",
-  "Team Fortress 2|tf2|sh cp re",
-  "Garry's Mod|gmod|si pa",
-  "Counter-Strike 1.6|cs 1.6|sh cp re",
-  "Half-Life 2||sh sf sr re",
-  "Half-Life: Alyx||sh sf sr",
-  "Titanfall 2||sh sf cp sr",
-  "Halo: The Master Chief Collection|halo mcc|sh sf cp sr",
-  "Halo Infinite||sh sf cp",
-  "Battlefield 1||sh wa cp",
-  "Battlefield V|bf5|sh wa cp",
-  "Battlefield 4|bf4|sh wa cp",
-  "Battlefield 3|bf3|sh wa cp",
-  "Battlefield 2042||sh cp",
-  "Call of Duty: Warzone|warzone|sh mb cp",
-  "Call of Duty: Black Ops 6|bo6|sh wa cp",
-  "Call of Duty: Modern Warfare III|mw3|sh wa cp",
-  "Overwatch|overwatch 2 ow ow2|sh sf cp",
-  "Quake Champions||sh cp re",
-  "DOOM Eternal||sh fa sf",
-  "DOOM (2016)||sh sf",
-  "Ultrakill||sh in re",
-  "Arc Raiders||sh sf cp",
-  "Deadlock||sh mb cp",
-  "Smite 2||mb fa cp",
-  "Heroes of the Storm||mb fa cp",
-  "Hearthstone||cb fa cp",
-  "Marvel Snap||cb cp",
-  "Magic: The Gathering Arena|mtg arena|cb fa cp",
-  "Yu-Gi-Oh! Master Duel||cb cp",
-  "Teamfight Tactics|tft|st cb fa cp",
-  "Honkai: Star Rail|hsr|rpg sf sr",
-  "Zenless Zone Zero|zzz|rpg ac sf",
-  "Wuthering Waves||rpg ac sf ow",
-  "Fallout 4||sh rpg sf ow",
-  "Fallout: New Vegas|fnv|sh rpg sf ow sr",
-  "Fallout 3||sh rpg sf ow",
-  "Starfield||sh rpg sf ow",
-  "The Elder Scrolls IV: Oblivion Remastered|oblivion|rpg fa ow",
-  "The Elder Scrolls III: Morrowind|morrowind|rpg fa ow re",
-  "Mass Effect Legendary Edition|mass effect|sh rpg sf sr",
-  "Dragon Age: Origins||rpg fa sr",
-  "Dragon Age: Inquisition||rpg fa ow",
-  "Kingdom Come: Deliverance||rpg ac wa ow sr",
-  "Kingdom Come: Deliverance II|kcd2|rpg ac wa ow sr",
-  "Pillars of Eternity||rpg fa sr",
-  "Divinity: Original Sin 2|dos2|rpg st fa sr",
-  "Pathfinder: Wrath of the Righteous||rpg st fa sr",
-  "Wasteland 3||rpg st sf sr",
-  "Disco Elysium||rpg sr in",
-  "Planescape: Torment||rpg fa sr re",
-  "Pathologic 2||su ho sr",
-  "Persona 5 Royal|p5r|rpg sr",
-  "Final Fantasy VII Remake|ff7|rpg ac fa sr",
-  "Final Fantasy XIV|ffxiv ff14|rpg mm fa sr",
-  "Hogwarts Legacy||rpg ac fa ow",
-  "Monster Hunter: World|mhw|rpg ac fa",
-  "Monster Hunter Wilds||rpg ac fa ow",
-  "Monster Hunter Rise||rpg ac fa",
-  "Dark Souls III|ds3|rpg ac fa",
-  "Dark Souls: Remastered|ds1|rpg ac fa",
-  "Dark Souls II|ds2|rpg ac fa",
-  "Sekiro: Shadows Die Twice|sekiro|ac wa sr",
-  "Bloodborne||rpg ac ho fa",
-  "Lies of P||rpg ac fa",
-  "Nioh 2||rpg ac fa",
-  "Ghost of Tsushima||ac wa ow sr",
-  "God of War||ac fa sr",
-  "God of War Ragnarök||ac fa sr",
-  "Horizon Zero Dawn||rpg ac sf ow sr",
-  "Marvel's Spider-Man Remastered|spider-man|ac ow sr",
-  "Batman: Arkham Knight||ac ow sr",
-  "Devil May Cry 5|dmc5|ac fa",
-  "Resident Evil 4||sh ac ho sr",
-  "Resident Evil Village||sh ac ho sr",
-  "Silent Hill 2||ho sr",
-  "Dead Space||sh ho sf sr",
-  "Alan Wake 2||ho sr",
-  "Control||sh ac sf sr",
-  "Metal Gear Solid V||sh ac wa ow",
-  "Death Stranding||ac sf ow sr",
-  "The Last of Us Part I||ac su ho sr",
-  "The Last of Us Part II||ac su ho sr",
-  "Assassin's Creed Valhalla|ac valhalla|rpg ac wa ow",
-  "Assassin's Creed Odyssey||rpg ac wa ow",
-  "Assassin's Creed II||ac wa sr",
-  "Far Cry 3||sh ac ow sr",
-  "Mafia: Definitive Edition||sh ac sr",
-  "Outer Wilds||pu sf sr in",
-  "Subnautica||su sf ow",
-  "The Forest||su ho",
-  "Sons of the Forest||su ho ow",
-  "Valheim||ac su fa ow in",
-  "Green Hell||su ow",
-  "ARK: Survival Evolved|ark|ac su ow",
-  "DayZ||sh su ow cp",
-  "7 Days to Die||sh su ho",
-  "Conan Exiles||ac su fa ow",
-  "V Rising||ac su fa ow",
-  "Enshrouded||rpg ac su fa ow",
-  "Grounded||ac su co",
-  "Don't Starve Together||su fa in",
-  "Raft||su co in",
-  "Phasmophobia||ho in",
-  "Sea of Thieves||ac ow cp",
-  "Destiny 2||sh mm sf cp",
-  "Warframe||sh ac mm sf",
-  "Path of Exile|poe|rpg ac fa",
-  "Path of Exile 2|poe2|rpg ac fa",
-  "Diablo IV|d4|rpg ac fa",
-  "Diablo II: Resurrected||rpg ac fa re",
-  "Last Epoch||rpg ac fa in",
-  "Lost Ark||rpg ac mm fa",
-  "New World||rpg mm fa ow",
-  "World of Warcraft|wow|rpg mm fa",
-  "Guild Wars 2|gw2|rpg mm fa ow",
-  "Old School RuneScape|osrs|rpg mm fa re",
-  "RuneScape 3||rpg mm fa",
-  "The Elder Scrolls Online|eso|rpg mm fa ow",
-  "Black Desert||rpg mm fa ow",
-  "Albion Online||rpg mm fa cp",
-  "Star Wars: The Old Republic|swtor|rpg mm sf sr",
-  "Dune: Awakening||su mm sf ow",
-  "Throne and Liberty||rpg mm fa",
-  "EA Sports FC|fifa fc|sp cp",
-  "eFootball||sp cp",
-  "NBA 2K||sp cp",
-  "Madden NFL||sp cp",
-  "Gran Turismo 7||ra si cp",
-  "Forza Horizon 5|fh5|ra ow cp",
-  "Forza Motorsport||ra si cp",
-  "Assetto Corsa||ra si",
-  "Assetto Corsa Competizione|acc|ra si cp",
-  "iRacing||ra si cp",
-  "Trackmania||ra cp in",
-  "BeamNG.drive|beamng|ra si",
-  "Need for Speed Unbound||ra ow",
-  "Euro Truck Simulator 2|ets2|ra si co",
-  "American Truck Simulator|ats|ra si co",
-  "Microsoft Flight Simulator 2024|msfs msfs2024 flight simulator 2020|si co",
-  "X-Plane 12||si",
-  "Farming Simulator||si co",
-  "Train Sim World||si co",
-  "PowerWash Simulator||si co in",
-  "House Flipper||si co",
-  "Fall Guys||pl pa cp",
-  "Chivalry 2||ac wa cp",
-  "Mordhau||ac wa cp",
-  "For Honor||ac fi wa cp",
-  "Street Fighter 6|sf6|fi cp",
-  "Tekken 8||fi cp",
-  "Mortal Kombat 1|mk1|fi cp",
-  "Guilty Gear Strive||fi cp",
-  "Dragon Ball FighterZ||fi cp",
-  "Super Smash Bros. Ultimate|smash|fi pa cp",
-  "The Legend of Zelda: Breath of the Wild|botw|ac fa ow",
-  "The Legend of Zelda: Tears of the Kingdom|totk|ac fa ow",
-  "Super Mario Odyssey||pl co",
-  "Mario Kart 8 Deluxe||ra pa cp",
-  "Animal Crossing: New Horizons|acnh|si co",
-  "Pokémon Scarlet and Violet|pokemon|rpg ow co",
-  "Splatoon 3||sh cp",
-  "Metroid Dread||ac pl sf",
-  "Fire Emblem: Three Houses||rpg st fa sr",
-  "Celeste||pl in",
-  "Undertale||rpg sr in re",
-  "Deltarune||rpg sr in re",
-  "Cuphead||ac pl in re",
-  "Ori and the Blind Forest||ac pl fa in",
-  "Inscryption||pu ho cb sr in",
-  "Return of the Obra Dinn||pu sr in",
-  "Papers, Please||pu si sr in",
-  "Baba Is You||pu in",
-  "Hollow Knight: Silksong|silksong|ac pl fa in",
-  "Untitled Goose Game||pu pa co in",
-  "Human: Fall Flat||pu pa in",
-  "Overcooked! 2||si pa co",
-  "It Takes Two||pl pa sr",
-  "Split Fiction||pl pa sf sr",
-  "Teardown||sh si in",
-  "Content Warning||ho pa in",
-  "R.E.P.O.|repo|ho pa in",
-  "Peak||pl pa in",
-  "Schedule I||si in",
-  "S.T.A.L.K.E.R.: Shadow of Chernobyl|stalker soc shadow of chernobyl|sh su ho sf ow re",
-  "S.T.A.L.K.E.R.: Clear Sky|stalker clear sky|sh su sf re",
-  "S.T.A.L.K.E.R.: Call of Pripyat|stalker call of pripyat cop|sh su sf ow re",
-  "S.T.A.L.K.E.R. 2: Heart of Chornobyl|stalker 2 stalker2 chernobyl|sh su ho sf ow",
-  "S.T.A.L.K.E.R. Anomaly|stalker anomaly|sh su ho sf ow in",
-  "Metro 2033|metro|sh ho sf sr",
-  "Metro: Last Light|metro ll|sh ho sf sr",
-  "Metro Exodus|metro|sh ho sf ow sr",
-  "Counter-Strike: Source|css cs source|sh cp re",
-  "Half-Life|hl1 half life 1|sh sf sr re",
-  "Portal|portal 1|pu sf sr",
-  "Left 4 Dead|l4d|sh ho",
-  "Call of Duty 4: Modern Warfare|cod4 mw1 modern warfare|sh wa cp sr re",
-  "Call of Duty: Modern Warfare 2|mw2|sh wa cp sr re",
-  "Call of Duty: Black Ops|bo1|sh wa cp sr",
-  "Call of Duty: Black Ops II|bo2|sh wa cp sr",
-  "Call of Duty: Black Ops III|bo3|sh sf cp",
-  "Call of Duty: Black Ops Cold War|bocw cold war|sh wa cp",
-  "Call of Duty: Vanguard|vanguard|sh wa cp",
-  "Battlefield: Bad Company 2|bfbc2 bad company 2|sh wa cp",
-  "Battlefield Hardline|bfh|sh cp",
-  "Rising Storm 2: Vietnam|rs2 vietnam|sh wa cp",
-  "Red Orchestra 2: Heroes of Stalingrad|ro2|sh wa cp",
-  "Day of Defeat: Source|dods|sh wa cp re",
-  "Gray Zone Warfare|gzw|sh su ow",
-  "Ground Branch||sh",
-  "Sniper Elite 5||sh wa",
-  "Sniper Elite 4||sh wa",
-  "The Finals||sh cp",
-  "Splitgate||sh sf cp",
-  "Paladins||sh fa cp",
-  "Brawlhalla||fi pa cp",
-  "Crysis||sh sf",
-  "Far Cry 2||sh ow",
-  "Far Cry 5||sh ow",
-  "Far Cry 6||sh ow",
-  "Borderlands 2|bl2|sh rpg sf",
-  "Borderlands 3|bl3|sh rpg sf",
-  "Borderlands 4|bl4|sh rpg sf ow",
-  "Tom Clancy's The Division 2|division 2|sh rpg ow",
-  "Tom Clancy's The Division|division 1|sh rpg ow",
-  "Ghost Recon: Wildlands|wildlands|sh ow",
-  "Ghost Recon: Breakpoint|breakpoint|sh ow",
-  "Quake (1996)|quake 1|sh re",
-  "Quake III Arena|q3 quake 3|sh cp re",
-  "Unreal Tournament|ut99 ut2004 ut|sh cp re",
-  "Serious Sam 4||sh sf",
-  "Duke Nukem 3D||sh re",
-  "Wolfenstein: The New Order||sh sf wa sr",
-  "Wolfenstein II: The New Colossus|wolfenstein 2|sh sf wa sr",
-  "DOOM (1993)|doom 1 classic doom|sh re",
-  "Halo: Combat Evolved|halo ce|sh sf sr re",
-  "Dead by Daylight|dbd|ho cp",
-  "Friday the 13th: The Game|f13|ho cp",
-  "The Texas Chain Saw Massacre||ho cp",
-  "Resident Evil 2 (2019)|re2 re2 remake|sh ac ho sr",
-  "Resident Evil 3 (2020)|re3|sh ac ho sr",
-  "Resident Evil 7: Biohazard|re7|ho sr",
-  "Resident Evil Requiem|re9 requiem|ho sr",
-  "Silent Hill f||ho sr",
-  "Amnesia: The Dark Descent|amnesia|pu ho sr in",
-  "SOMA||ho sf sr",
-  "Outlast||ho sr",
-  "Alien: Isolation|alien isolation|su ho sf sr",
-  "Five Nights at Freddy's|fnaf|ho in",
-  "Little Nightmares II|ln2|pl pu ho in",
-  "The Evil Within||ac ho",
-  "Devour||ho in",
-  "Pacific Drive||ra su sf in",
-  "Dying Light|dl1|ac su ho ow",
-  "Dying Light 2|dl2|ac su ho ow",
-  "Dead Island 2||ac ho",
-  "Back 4 Blood|b4b|sh ho",
-  "World War Z||sh ho",
-  "Days Gone||ac su ho ow sr",
-  "State of Decay 2|sod2|sh su ho ow",
-  "The Callisto Protocol||ac ho sf sr",
-  "The Witcher 2: Assassins of Kings|witcher 2|rpg ac fa sr",
-  "The Witcher|witcher 1|rpg fa sr re",
-  "Mass Effect 2|me2|sh rpg sf sr",
-  "Mass Effect 3|me3|sh rpg sf sr",
-  "Mass Effect: Andromeda|andromeda|sh rpg sf ow",
-  "Dragon's Dogma 2|dd2|rpg ac fa ow",
-  "Dragon's Dogma: Dark Arisen|dd1|rpg ac fa ow",
-  "Baldur's Gate II: Enhanced Edition|bg2|rpg fa sr re",
-  "Icewind Dale||rpg fa re",
-  "Neverwinter Nights|nwn|rpg fa re",
-  "Vampire: The Masquerade - Bloodlines|vtmb bloodlines|rpg ho sr re",
-  "Deus Ex||sh rpg sf sr re",
-  "Deus Ex: Human Revolution|dxhr|sh rpg sf sr",
-  "System Shock||sh rpg ho sf",
-  "Prey (2017)|prey|sh sf sr",
-  "Dishonored||ac fa sr",
-  "Dishonored 2||ac fa sr",
-  "Thief||ac fa",
-  "Gothic II|gothic 2|rpg fa ow re",
-  "Risen||rpg fa ow",
-  "The Outer Worlds|outer worlds|sh rpg sf sr",
-  "Avowed||rpg ac fa sr",
-  "GreedFall||rpg fa sr",
-  "ELEX||rpg sf ow",
-  "Tyranny||rpg fa sr",
-  "Pillars of Eternity II: Deadfire|deadfire pillars 2|rpg fa sr",
-  "Torchlight II||rpg ac fa",
-  "Grim Dawn||rpg ac fa",
-  "Titan Quest||rpg ac fa re",
-  "Diablo III|d3|rpg ac fa",
-  "Dragon Quest XI|dq11|rpg fa sr",
-  "Persona 4 Golden|p4g|rpg sr",
-  "Persona 3 Reload|p3r|rpg sr",
-  "Final Fantasy X|ff10|rpg fa sr re",
-  "Final Fantasy XVI|ff16|rpg ac fa sr",
-  "Final Fantasy VII Rebirth|ff7 rebirth|rpg ac fa ow sr",
-  "Xenoblade Chronicles 3||rpg sf ow sr",
-  "NieR: Automata|nier|rpg ac sf sr",
-  "Yakuza 0|yakuza zero|ac sr",
-  "Like a Dragon: Infinite Wealth||rpg sr",
-  "Tales of Arise||rpg ac fa sr",
-  "Octopath Traveler II||rpg fa sr",
-  "Dragon Age: The Veilguard|veilguard|rpg ac fa",
-  "Dragon Age II|da2|rpg ac fa sr",
-  "Fallout 76|fo76|sh rpg mm sf ow",
-  "Fallout Shelter||si sf co",
-  "Divinity: Original Sin|dos1|rpg st fa",
-  "Wasteland 2||rpg st sf",
-  "Pathfinder: Kingmaker|kingmaker|rpg st fa",
-  "Solasta||rpg st fa",
-  "Warhammer 40,000: Mechanicus|mechanicus|st sf",
-  "Warhammer 40,000: Boltgun|boltgun|sh sf in re",
-  "Warhammer 40,000: Gladius - Relics of War|gladius|st sf",
-  "Warhammer 40,000: Space Marine|space marine 1|sh ac sf",
-  "Age of Empires III|aoe3|st wa",
-  "Warcraft III: Reforged|wc3 warcraft 3|st fa cp re",
-  "StarCraft: Brood War|sc1 bw broodwar|st sf cp re",
-  "Command & Conquer: Red Alert 2|ra2|st wa re",
-  "Command & Conquer: Generals - Zero Hour|cnc generals zh|st wa re",
-  "Command & Conquer: Tiberian Sun|ts|st sf re",
-  "Sid Meier's Civilization IV|civ4 civ 4|st wa re",
-  "Humankind||st wa",
-  "Endless Legend||st fa",
-  "Total War: Attila||st wa",
-  "Total War: Warhammer|tww1|st fa",
-  "Total War: Empire||st wa",
-  "Stronghold Crusader|sh crusader|st wa re",
-  "Cossacks 3||st wa",
-  "Rise of Nations||st wa re",
-  "Battle for Wesnoth|wesnoth|st fa in",
-  "Songs of Conquest||st fa in",
-  "Heroes of Might and Magic III|homm3 heroes 3|st fa re",
-  "Heroes of Might and Magic V|homm5|st fa",
-  "Dominions 6|dom6|st fa in",
-  "Old World||st wa",
-  "Field of Glory II|fog2|st wa",
-  "Unity of Command II||st wa",
-  "Gary Grigsby's War in the East|war in the east|st wa",
-  "Broken Arrow||st wa",
-  "Sudden Strike 4||st wa",
-  "Anno 1404||st si wa",
-  "Tropico 6||st si",
-  "Tropico 4||st si",
-  "Beyond All Reason|bar|st sf cp in",
-  "Warhammer 40,000: Dawn of War II|dow2|st sf",
-  "Company of Heroes 2|coh2|st wa",
-  "Company of Heroes||st wa",
-  "Europa Universalis III|eu3|st wa re",
-  "Age of Wonders 4|aow4|st fa",
-  "Age of Wonders III|aow3|st fa",
-  "Master of Orion II|moo2|st sf re",
-  "Galactic Civilizations III|galciv3|st sf",
-  "Homeworld 3||st sf",
-  "The Sims 4|sims 4|si co",
-  "The Sims 3|sims 3|si co",
-  "The Sims 2|sims 2|si co re",
-  "SimCity 4||st si re",
-  "Two Point Hospital||si co",
-  "Two Point Campus||si co",
-  "Jurassic World Evolution 2||si",
-  "Parkitect||si co in",
-  "RollerCoaster Tycoon 3|rct3|si co re",
-  "Shapez 2||pu si in",
-  "Mindustry||st si sf in",
-  "Captain of Industry||st si",
-  "Foundation||st si co in",
-  "Banished||st si su in",
-  "Against the Storm||st si fa in",
-  "Farthest Frontier||st si su wa",
-  "Surviving Mars||st si sf",
-  "OpenTTD|ottd|st si re",
-  "Coral Island||si co",
-  "Disney Dreamlight Valley|dreamlight|si co",
-  "My Time at Portia||rpg si co",
-  "Slime Rancher||si co in",
-  "Slime Rancher 2||si co in",
-  "Core Keeper||si su co in",
-  "Don't Starve||su ho in",
-  "Starbound||ac su sf in",
-  "The Long Dark|tld|su ow sr",
-  "Stranded Deep||su ow",
-  "Astroneer||si su sf co in",
-  "Vintage Story||si su fa in",
-  "Scrap Mechanic||si in",
-  "Besiege||pu si in",
-  "Medieval Dynasty||rpg si su wa ow",
-  "Bellwright||st si su wa",
-  "Soulmask||ac su ow",
-  "Abiotic Factor||sh su sf in",
-  "Once Human||sh su ho ow",
-  "Icarus||su sf ow",
-  "Barotrauma||si su sf in",
-  "Cataclysm: Dark Days Ahead|cdda|rpg su ho in re",
-  "Subnautica: Below Zero|below zero|su sf ow",
-  "ARK: Survival Ascended|asa|ac su ow",
-  "Dark and Darker|dad|rpg ac fa cp",
-  "Forza Horizon 4|fh4|ra ow cp",
-  "Gran Turismo Sport|gts|ra si cp",
-  "Automobilista 2|ams2|ra si cp",
-  "rFactor 2|rf2|ra si cp",
-  "Le Mans Ultimate|lmu|ra si cp",
-  "Live for Speed|lfs|ra si re",
-  "Wreckfest||ra cp",
-  "The Crew Motorfest|crew motorfest|ra ow",
-  "The Crew 2||ra ow",
-  "F1 25|f1 2025|sp ra cp",
-  "F1 24|f1 2024|sp ra cp",
-  "EA Sports WRC|wrc|ra si cp",
-  "DiRT Rally 2.0|dr2 dirt rally|ra si",
-  "Richard Burns Rally|rbr|ra si re",
-  "Project CARS 2|pcars2|ra si",
-  "Need for Speed: Most Wanted (2005)|nfsmw most wanted|ra ow re",
-  "Need for Speed: Underground 2|nfsu2|ra re",
-  "Need for Speed: Heat|heat|ra ow",
-  "Burnout Paradise||ra ow",
-  "MLB The Show 25|mlb the show|sp cp",
-  "NHL 25|nhl|sp cp",
-  "EA Sports College Football 25|cfb 25|sp cp",
-  "Tony Hawk's Pro Skater 1 + 2|thps|sp re",
-  "Chess|chess lichess|cb cp re",
-  "Beat Saber||pa cp",
-  "VRChat|vrc|si pa",
-  "Gorilla Tag||pa cp",
-  "Blade & Sorcery|blade and sorcery|ac fa",
-  "BONELAB||ac sf",
-  "BONEWORKS||ac sf",
-  "Pavlov VR|pavlov|sh cp",
-  "Rec Room||pa co",
-  "Shovel Knight||ac pl in re",
-  "Super Meat Boy||pl in",
-  "The Stanley Parable|stanley parable|pu sr in",
-  "Limbo||pl pu in",
-  "Inside||pl pu sr in",
-  "Hotline Miami|hm|ac in re",
-  "Katana ZERO||ac pl sr in",
-  "Pizza Tower||pl in re",
-  "Stray||ac pu sr in",
-  "GRIS||pl pu co in",
-  "Spiritfarer||si co sr in",
-  "A Short Hike||ac co in",
-  "Dave the Diver||si co in",
-  "FTL: Faster Than Light|ftl|st sf in",
-  "Darkest Dungeon||rpg st ho fa in",
-  "Darkest Dungeon II|darkest dungeon 2|rpg st ho fa in",
-  "Buckshot Roulette||ho cb in",
-  "Blue Prince||pu in",
-  "Megabonk||ac in",
-  "Cookie Clicker||si co",
-  "Peglin||pu cb in",
-  "Pummel Party||cb pa",
-  "Gang Beasts||fi pa",
-  "Pico Park||pu pa in",
-  "Ultimate Chicken Horse|uch|pl pa cp in",
-  "Golf With Your Friends||sp pa co",
-  "Rain World||pl su in",
-  "Crypt of the NecroDancer|necrodancer|ac in re",
-  "Spelunky 2||pl in re",
-  "VVVVVV||pl in re",
-  "Monster Train||st cb fa in",
-  "Loop Hero||st cb fa in",
-  "Gunfire Reborn||sh rpg in",
-  "Pokémon GO|pogo|ac ow co",
-  "Candy Crush Saga|candy crush|pu co",
-  "Mobile Legends: Bang Bang|mlbb|mb fa cp",
-  "Honor of Kings|hok|mb fa cp",
-  "League of Legends: Wild Rift|wild rift|mb fa cp",
-  "Call of Duty: Mobile|codm|sh cp",
-  "PUBG Mobile|pubgm|sh mb cp",
-  "Free Fire||sh mb cp",
-  "Clash Royale||st cb cp",
-  "Clash of Clans|coc|st cp",
-  "Brawl Stars||sh mb cp",
-  "Subway Surfers||pl co",
-  "Angry Birds||pu co",
-  "Plants vs. Zombies|pvz|st co",
-  "Bloons TD 6|btd6|st co",
-  "Tetris||pu cp re",
-  "Super Mario Bros. Wonder|mario wonder|pl co",
-  "Mario Kart World||ra pa cp",
-  "Donkey Kong Bananza||ac pl co",
-  "Pokémon Legends: Arceus|pla legends arceus|rpg ow co",
-  "Pokémon Legends: Z-A|legends za|rpg co",
-  "Pokémon Sword and Shield|swsh|rpg ow co",
-  "Kirby and the Forgotten Land||ac pl co",
-  "Luigi's Mansion 3||ac pu ho co",
-  "Metroid Prime 4: Beyond|metroid prime 4|sh ac sf",
-  "The Legend of Zelda: Ocarina of Time|oot|ac fa re",
-  "The Legend of Zelda: Majora's Mask|majora|ac fa re",
-  "The Legend of Zelda: Echoes of Wisdom||ac pu fa co",
-  "Pikmin 4||st co",
-  "Fire Emblem Engage||rpg st fa",
-  "Super Mario 64|sm64|pl re",
-  "Super Smash Bros. Melee|melee|fi pa cp re",
-  "Paper Mario: The Thousand-Year Door|ttyd|rpg co re",
-  "Grand Theft Auto: San Andreas|gta sa san andreas|ac ow sr re",
-  "Grand Theft Auto IV|gta 4 gta iv|ac ow sr",
-  "Grand Theft Auto: Vice City|gta vc vice city|ac ow re",
-  "Grand Theft Auto III|gta 3|ac ow re",
-  "Red Dead Redemption|rdr1|sh ac ow sr",
-  "Max Payne 3||sh ac sr",
-  "Max Payne|max payne 1|sh ac sr re",
-  "Mafia II: Definitive Edition|mafia 2|sh ac wa sr",
-  "Mafia III: Definitive Edition|mafia 3|sh ac ow sr",
-  "Mafia: The Old Country|old country|sh ac wa sr",
-  "Saints Row IV|sr4|ac sf ow",
-  "Saints Row: The Third|sr3|ac ow",
-  "Hitman: World of Assassination|hitman wola hitman 3|ac pu",
-  "Hitman: Blood Money|blood money|ac pu re",
-  "Watch Dogs 2||ac ow",
-  "Sleeping Dogs||ac fi ow",
-  "Just Cause 3|jc3|ac ow",
-  "Assassin's Creed Origins|ac origins|rpg ac wa ow",
-  "Assassin's Creed Shadows|ac shadows|rpg ac wa ow",
-  "Assassin's Creed IV: Black Flag|ac black flag|ac wa ow",
-  "Assassin's Creed: Brotherhood|ac brotherhood|ac wa sr",
-  "Assassin's Creed Mirage|ac mirage|ac wa",
-  "Tomb Raider (2013)|tr 2013|ac sr",
-  "Rise of the Tomb Raider||ac sr",
-  "Shadow of the Tomb Raider|sotr|ac sr",
-  "Uncharted 4: A Thief's End|uncharted 4|ac sr",
-  "Marvel's Spider-Man 2|spider-man 2|ac ow sr",
-  "Marvel's Spider-Man: Miles Morales|miles morales|ac ow sr",
-  "Horizon Forbidden West|hfw|rpg ac sf ow sr",
-  "Ghost of Yotei|yotei|ac wa ow sr",
-  "Death Stranding 2: On the Beach|death stranding 2|ac sf ow sr",
-  "Demon's Souls||rpg ac fa",
-  "Lords of the Fallen||rpg ac fa",
-  "Remnant II||sh rpg ac sf",
-  "Remnant: From the Ashes||sh rpg ac sf",
-  "Wo Long: Fallen Dynasty||rpg ac fa wa",
-  "Sifu||ac fi",
-  "Hi-Fi Rush||ac sf",
-  "Ghostrunner||ac pl sf",
-  "Mirror's Edge||ac pl sf",
-  "Batman: Arkham City|arkham city|ac ow sr",
-  "Batman: Arkham Asylum|arkham asylum|ac sr",
-  "Star Wars Jedi: Fallen Order|fallen order|ac sf sr",
-  "Star Wars Jedi: Survivor|survivor|ac sf sr",
-  "Star Wars Battlefront II (2017)|battlefront 2 swbf2|sh sf cp",
-  "Star Wars: Knights of the Old Republic|kotor|rpg sf sr re",
-  "Star Wars Outlaws||ac sf ow",
-  "A Way Out||ac pa sr",
-  "Atomic Heart||sh sf sr",
-  "Returnal||sh ac sf",
-  "Ratchet & Clank: Rift Apart|rift apart|sh pl sf",
-  "Lineage II|l2|rpg mm fa re",
-  "MapleStory||rpg mm fa co",
-  "Tibia||rpg mm fa re",
-  "Ultima Online|uo|rpg mm fa re",
-  "EverQuest|eq|rpg mm fa re",
-  "Star Citizen|sc|sh si mm sf",
-  "Dark Age of Camelot|daoc|rpg mm fa re",
-  "Neverwinter||rpg mm fa",
-  "Aion||rpg mm fa",
-  "Mortal Online 2||rpg mm fa cp",
-  "Mortal Kombat 11|mk11|fi cp",
-  "Soulcalibur VI|sc6|fi fa cp",
-  "Killer Instinct||fi cp",
-  "2XKO||fi fa cp",
-  "Rivals of Aether II||fi cp in",
-  "Fatal Fury: City of the Wolves|fatal fury|fi cp",
-  "Granblue Fantasy Versus: Rising|gbvsr|fi fa cp",
-  "Under Night In-Birth II|unist|fi cp",
-  "Melty Blood: Type Lumina|mbtl|fi cp",
-  "BlazBlue: Central Fiction||fi cp",
-  "Tekken 7|t7|fi cp",
-  "Street Fighter V|sfv|fi cp",
-  "Street Fighter II|sf2|fi cp re",
-  "The King of Fighters XV|kof15|fi cp",
-  "Virtua Fighter 5 Ultimate Showdown|vf5|fi cp",
-  "osu!|osu|pa cp in",
-  "Geometry Dash|gd|pl cp in",
-  "Clone Hero||pa",
-  "Rocksmith 2014||si",
-  "Gwent: The Witcher Card Game|gwent|cb fa cp",
-  "Legends of Runeterra|lor|cb fa cp",
-  "Magic: The Gathering Online|mtgo|cb fa cp",
-  "Pokémon TCG Live|ptcgl|cb cp",
-  "Risk|risk global domination board game|st cb wa",
-  "Call of Duty: Black Ops 7|bo7|sh cp",
-  "Splitgate 2||sh sf cp",
-  "DOOM: The Dark Ages|doom dark ages|sh fa sf",
-  "The Outer Worlds 2||sh rpg sf sr",
-  "Monopoly|monopoly plus|cb pa",
-  "Catan|catan universe settlers of catan|st cb",
-  "Ticket to Ride||cb co",
-  "Carcassonne||cb co",
-  "Terraforming Mars||st cb sf",
-  "Twilight Struggle||st cb wa",
-  "Gloomhaven||rpg st cb fa",
-  "Wingspan||cb co",
-  "Scythe||st cb",
-  "Root||st cb fa",
-  "Brass: Birmingham||st cb wa",
-  "Diplomacy||st cb wa",
-  "Backgammon||cb re",
-  "Scrabble||pu cb co",
-  "Uno||cb pa",
-  "Cluedo|clue|pu cb pa",
-  "Dungeons & Dragons|dnd d&d|rpg cb fa sr",
-  "Pandemic||st cb",
-  "Axis & Allies||st cb wa",
-  "Stratego||st cb wa",
-  "Darkest Hour: A Hearts of Iron Game|darkest hour|st wa",
-  "Making History II: The War of the World||st wa",
-  "Empire Earth||st wa re",
-  "Master of Orion||st sf re",
-  "Galactic Civilizations IV|galciv4|st sf",
-  "Millennia||st wa",
-  "Unciv||st wa in",
-  "Hegemony III: Clash of the Ancients||st wa",
-  "Napoleon: Total War||st wa",
-  "Total War: Pharaoh||st wa",
-  "Sid Meier's Alpha Centauri|alpha centauri|st sf re",
-  "Sid Meier's Pirates!||st ac wa re",
-  "Port Royale 4||st si wa",
-  "Railway Empire 2||st si wa",
-  "Workers & Resources: Soviet Republic||st si wa in",
-  "War in the East 2||st wa",
-  "Combat Mission: Black Sea|cm black sea|st wa",
-  "Close Combat: The Bloody First||st wa",
-  "Graviteam Tactics: Mius-Front||st wa",
-  "Armored Brigade||st wa in",
-  "Regiments||st wa",
-  "WARNO|warno wargame|st wa",
-  "Sea Power: Naval Combat in the Missile Age|sea power|st si wa",
-  "Cold Waters||si wa",
-  "Silent Hunter 5||si wa",
-  "Ultimate Admiral: Dreadnoughts||st si wa",
-  "Rule the Waves 3||st si wa",
-  "Naval Action||si wa cp",
-  "Terra Invicta||st sf",
-  "Offworld Trading Company||st sf cp",
-  "Ixion||st si sf",
-  "Dorfromantik||pu co in",
-  "Mini Metro||pu si in",
-  "Big Ambitions||si",
-  "Software Inc.||si in",
-  "Game Dev Tycoon||si co in",
-  "RollerCoaster Tycoon 2|rct2|si co re",
-  "Opus Magnum||pu in",
-  "TIS-100||pu in",
-  "Shenzhen I/O||pu in",
-  "Human Resource Machine||pu in",
-  "Stephen's Sausage Roll||pu in",
-  "The Witness||pu ow in",
-  "Antichamber||pu in",
-  "Myst||pu re",
-  "The Talos Principle||pu sf sr",
-  "ARMA 2: Operation Arrowhead|arma 2|sh si wa",
-  "Red Orchestra 2||sh wa cp",
-  "Verdun||sh wa cp",
-  "Isonzo||sh wa cp",
-  "Tannenberg||sh wa cp",
-  "Day of Infamy||sh wa cp",
-  "Battlefield 1942||sh wa cp re",
-  "Call of Duty: Modern Warfare 2 (2009)|mw2 2009|sh wa cp sr re",
-  "Medal of Honor||sh wa",
-  "Return to Castle Wolfenstein||sh wa re",
-  "Unreal Tournament 2004|ut2004|sh cp re",
-  "Quake||sh fa re",
-  "Destiny||sh mm sf cp",
-  "Titanfall||sh sf cp",
-  "Tom Clancy's Ghost Recon Wildlands||sh ow",
-  "SCUM||sh su ow cp",
-  "Predecessor||mb fa cp",
-  "Rivals of Aether||fi cp in",
-  "Ragnarok Online||rpg mm fa re",
-  "Dungeon Fighter Online|dfo|rpg ac mm fa",
-  "Blade & Soul||rpg ac mm fa",
-  "Wordle||pu co",
-  "Flappy Bird||pl re",
-  "2048||pu",
-  "Minesweeper||pu re",
-  "Solitaire||pu cb re",
-  "Pac-Man||ac re",
-  "Space Invaders||sh re",
-  "Pong||sp re",
-  "Snake||ac re",
-  "Super Mario Bros.|smb mario|pl re",
-  "Sonic the Hedgehog|sonic|pl re",
-  "Pokémon Red and Blue|pokemon red blue|rpg re",
-  "Pokémon Gold and Silver|pokemon gold silver|rpg re",
-  "The Legend of Zelda: A Link to the Past|alttp|ac fa re",
-  "Super Metroid||ac pl sf re",
-  "Castlevania: Symphony of the Night|sotn|ac pl ho fa re",
-  "Metroid Prime||sh ac sf re",
-  "Kirby||pl co re",
-  "Donkey Kong Country||pl re",
-  "Final Fantasy VII|ff7|rpg fa sr re",
-  "Chrono Trigger||rpg fa sr re",
-  "EarthBound||rpg sr re",
-  "GoldenEye 007||sh re",
-  "Banjo-Kazooie||pl re",
-  "Crash Bandicoot||pl re",
-  "Spyro the Dragon||pl re",
-  "Metal Gear Solid||ac sr re",
-  "Silent Hill||ho sr re",
-  "Bully||ac ow sr",
-  "skate.||sp ow",
-  "Final Fantasy IX|ff9|rpg fa sr re",
-  "Dragon Quest XI S|dq11|rpg fa sr",
-  "The Legend of Heroes: Trails of Cold Steel|trails cold steel|rpg fa sr",
-  "Armored Core VI: Fires of Rubicon|ac6|sh ac sf",
-  "Kingdom Hearts III||rpg ac fa sr",
-  "Metaphor: ReFantazio||rpg fa sr",
-  "Palia||si mm co",
-  "Fallout 2||rpg sf sr re",
-  "Fallout||rpg sf re",
-  "Thief Gold||ac fa re",
-  "BioShock||sh sf sr",
-  "BioShock Infinite||sh sf sr",
-  "Star Wars: Squadrons||sh si sf",
-  "Pentiment||ac wa sr in",
-  "Gothic||rpg fa ow re",
-  "Vampire: The Masquerade – Bloodlines 2||rpg ho sr",
-  "The Elder Scrolls II: Daggerfall|daggerfall|rpg fa ow re",
-  "Diablo II|d2|rpg ac fa re",
-  "Unturned||sh su in",
-  "This War of Mine||si su wa sr in",
-  "Empyrion: Galactic Survival||su sf ow",
-  "Avorion||si sf in",
-  "Eco||si su in",
-  "Kerbal Space Program 2|ksp2|si sf",
-  "Firewatch||ac sr in",
-  "Gone Home||ac sr in",
-  "What Remains of Edith Finch||ac sr in",
-  "Life is Strange||ac sr",
-  "The Walking Dead||ho sr",
-  "The Wolf Among Us||ac sr",
-  "Detroit: Become Human||ac sf sr",
-  "Oxenfree||ho sr in",
-  "Kentucky Route Zero||ac sr in",
-  "Night in the Woods||ac sr in",
-  "To the Moon||rpg sr in",
-  "OMORI||rpg ho sr in",
-  "Superhot||sh pu in",
-  "Little Nightmares||pl pu ho in",
-  "Journey||ac sr in",
-  "Sable||ac ow sr in",
-  "Hyper Light Drifter||ac fa in",
-  "Ori and the Will of the Wisps||ac pl fa in",
-  "Wildfrost||st cb fa in",
-  "Dicey Dungeons||st cb in",
-  "Visage||ho in",
-  "Doki Doki Literature Club|ddlc|ho sr in",
-  "Steins;Gate||ac sf sr",
-  "Danganronpa: Trigger Happy Havoc||pu sr",
-  "Ace Attorney Trilogy|phoenix wright|pu sr",
-  "Zero Escape||pu sr",
-  "Universal Paperclips||si in",
-  "Krunker||sh cp in",
-  "Stick Fight||fi pa in",
-  "The Jackbox Party Pack|jackbox|pa",
-  "Keep Talking and Nobody Explodes||pu pa",
-  "Town of Salem||st pa in",
-  "Project Winter||su pa",
-  "Goose Goose Duck||pa in",
-  "Surgeon Simulator||si pa",
-  "Goat Simulator||si pa",
-  "Job Simulator||si pa",
-  "Cooking Simulator||si co",
-  "Bus Simulator||si co",
-  "Car Mechanic Simulator||si",
-  "Hardspace: Shipbreaker||si sf in",
-  "Unpacking||pu co sr in",
-  "Coffee Talk||si co sr in",
-  "Fae Farm||rpg si fa co",
-  "LEGO Star Wars: The Skywalker Saga||ac pa sf",
-  "Hello Kitty Island Adventure||ac co",
-  "EA Sports F1|f1 f1 25 formula 1|sp ra cp",
-  "F1 Manager||st sp si",
-  "Session: Skate Sim||sp si",
-  "OlliOlli World||pl sp in",
-  "Top Spin 5||sp cp",
-  "NHL|nhl 25 nhl 26|sp cp",
-  "EA Sports College Football|college football cfb|sp cp",
-  "WWE 2K|wwe 2k25|fi sp cp",
-  "Undisputed||fi sp cp",
-  "UFC|ea sports ufc ufc 5|fi sp cp",
-  "Pro Evolution Soccer|pes|sp cp re",
-  "Pro Cycling Manager||st sp si",
-  "PGA Tour 2K|pga 2k golf|sp si",
-  "Golf It!||sp pa",
+// Pretend takes for the demo, used only while there is no Supabase key
+const DEMO_TAKES = [
+  { id:-1, user:{ id:"d1", name:"tea_goblin" },  category:"food",        hours:1,  body:"Cereal is a soup. The milk is the broth. I will not be elaborating." },
+  { id:-2, user:{ id:"d2", name:"nightbus42" },  category:"movies & tv", hours:3,  body:"Every movie is 20 minutes too long, and the director knows it." },
+  { id:-3, user:{ id:"d3", name:"retro_wolf" },  category:"music",       hours:5,  body:"Nobody actually likes jazz. They like being seen liking jazz." },
+  { id:-4, user:{ id:"d1", name:"tea_goblin" },  category:"life",        hours:9,  body:"Replying \"k\" to a long message should be a crime." },
+  { id:-5, user:{ id:"d2", name:"nightbus42" },  category:"tech",        hours:20, body:"Dark mode is overrated and makes everything harder to read." },
+  { id:-6, user:{ id:"d3", name:"retro_wolf" },  category:"games",       hours:30, body:"Open world games were better when the world was smaller." }
 ];
-
-const norm = text => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-const GAMES = (typeof RAW_GAMES === "undefined" ? [] : RAW_GAMES).map(raw => {
-  const [name, aliases = "", tags = ""] = raw.split("|");
-  return { name, key: norm(name + " " + aliases), tags: tags.split(" ").filter(Boolean) };
-});
-// The filter chips. Each game's tags are the third part of its line in RAW_GAMES, like "Elden Ring||rpg ac fa ow".
-// To add a tag to a game, add its code there. To add a new chip, add it here and tag the games.
-const TYPES = { sh:"shooter", rpg:"rpg", st:"strategy", ac:"action & adventure", pl:"platformer", fi:"fighting", sp:"sports",
-  ra:"racing", pu:"puzzle", si:"simulation", su:"survival", ho:"horror", mb:"moba & battle royale", mm:"mmo", cb:"card & board", pa:"party" };
-const THEMES = { fa:"fantasy", sf:"sci-fi", wa:"war & historical", ow:"open world", co:"cozy", cp:"competitive", sr:"story-rich", in:"indie", re:"retro & classic" };
-const picked = { types: [], themes: [] };   // the chips that are switched on
-
-// Pretend people for the demo, used only while there is no Supabase key
-const USERS = [
-  { name:"retro_wolf", loves:["Fortnite","Skyrim"], hates:["Elden Ring","Portal 2","Minecraft"] },
-  { name:"tea_goblin", loves:["The Sims","Elden Ring"], hates:["Call of Duty","Stardew Valley"] },
-  { name:"nightbus42", loves:["Valorant","Call of Duty","Minecraft"], hates:["The Sims","Grand Theft Auto VI"] }
-];
+const REPLIES = ["Why do you think that?", "Give me one example.", "Fair point, but I’m not convinced."];
 
 // What the visitor owns is kept in the browser too (localStorage), so a refresh never loses it
-const KEY = "clash-v1";
-let data = { me:{ name:"", avatar:"", loves:[], hates:[], adult:false, debate:false, email:"" }, convos:{}, blocked:[] };
-try { const old = JSON.parse(localStorage.getItem(KEY)); if (old) data = old; } catch (e) {}
+const KEY = "provoke-takes-v1";
+let data = { me:{ name:"", avatar:"", adult:false, email:"" }, takes:[], posted:[], convos:{}, blocked:[], reports:[] };
+try { const old = JSON.parse(localStorage.getItem(KEY)); if (old) data = Object.assign(data, old); } catch (e) {}
 const me = data.me;
-data.reports ||= [];
 
 let LIVE = false;                 // true once we are connected to Supabase
 let sb = null, uid = null;        // the Supabase client and this visitor's id
+let profileSaved = false;         // the database has this person's profile (needed before reading or posting takes)
 const live = { blocked: [], convoId: null, channel: null };
-let mode = "opposites";
-let partner = null;
+const feed = { cat: null, items: [], done: false, loading: false };
+let postCat = null;               // the category chosen on the post screen
+let partner = null;               // who the open chat is with
 let chatLog = [];
+let reporting = null;             // what the report screen is about: { kind: "chat" | "take", user, take }
 let turn = 0;
 let syncTimer = null;
 
@@ -1180,7 +233,7 @@ function el(tag, text, className) {
   e.className = className || "";
   return e;
 }
-const ready = () => me.name.trim() && me.adult && me.loves.length + me.hates.length > 0;
+const ready = () => me.name.trim().length >= 2 && me.adult;
 function notice(text) {
   $("notice").textContent = text;
   $("notice").hidden = !text;
@@ -1190,6 +243,20 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
   clearTimeout(syncTimer);
   if (LIVE) syncTimer = setTimeout(syncProfile, 800);   // saves the profile to Supabase shortly after a change
+}
+function ago(when) {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(when)) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return minutes + "m";
+  if (minutes < 60 * 24) return Math.round(minutes / 60) + "h";
+  return Math.round(minutes / 60 / 24) + "d";
+}
+// A picture square: the photo if there is one (only from our own storage), otherwise the first letter
+function avatarBox(name, url) {
+  const box = el("div", "", "avatar");
+  if (url && (url.startsWith(SUPABASE_URL + "/") || url.startsWith("data:image/"))) box.style.backgroundImage = `url("${url}")`;
+  else box.textContent = (name || "?")[0];
+  return box;
 }
 
 // ---- Connecting to Supabase ----
@@ -1206,7 +273,10 @@ async function connect() {
     uid = session.user.id;
     me.email = session.user.email || "";
     const { data: row } = await sb.from("profiles").select("*").eq("id", uid).maybeSingle();
-    if (row) Object.assign(me, { name: row.username, avatar: row.avatar_url || "", loves: row.loves, hates: row.hates, debate: row.open_to_debate, adult: row.adult_confirmed });
+    if (row) {
+      Object.assign(me, { name: row.username, avatar: row.avatar_url || "", adult: row.adult_confirmed });
+      profileSaved = row.adult_confirmed;
+    }
     const { data: blocks } = await sb.from("blocks").select("blocked");
     live.blocked = (blocks || []).map(b => b.blocked);
     LIVE = true;
@@ -1219,27 +289,42 @@ async function syncProfile() {
   if (!LIVE || me.name.trim().length < 2) return "";
   if (me.adult && !me.termsAt) me.termsAt = new Date().toISOString();
   const row = { id: uid, username: me.name.trim(), avatar_url: (me.avatar || "").startsWith("http") ? me.avatar : null,
-    loves: me.loves, hates: me.hates, open_to_debate: me.debate, adult_confirmed: me.adult };
+    adult_confirmed: me.adult };
   if (me.termsAt) row.terms_accepted_at = me.termsAt;
   const { error } = await sb.from("profiles").upsert(row);
   if (error) {
     console.error("Profile save failed:", error);
     return error.code === "23505" ? "That username is taken." : "Your profile could not be saved (" + error.message + ").";
   }
+  profileSaved = me.adult;
   return "";
+}
+// Before reading, posting or chatting: a name and the 18+ box are needed, and the database must have them.
+// Sends people to the profile screen and returns false when something is missing.
+async function needProfile() {
+  let problem = "";
+  if (me.name.trim().length < 2) problem = "A username of at least 2 characters is needed to continue.";
+  else if (!me.adult) problem = "You need to be 18 or older, and agree to the rules and privacy policy, to continue.";
+  else if (LIVE && !profileSaved) { clearTimeout(syncTimer); problem = await syncProfile(); }
+  if (!problem) return true;
+  go("profile");
+  $("profileError").textContent = problem;
+  return false;
 }
 
 // ---- Moving between screens ----
-const SCREENS = ["discover","chats","sides","profile","chat","report","reported","rules","privacy"];
-let previous = "sides";
+const SCREENS = ["feed","post","chats","profile","chat","report","reported","rules","privacy"];
+let previous = "feed";
+let current = "feed";
 function go(screen) {
   SCREENS.forEach(id => $(id).hidden = id !== screen);
   if (screen !== "rules" && screen !== "privacy") previous = screen;
-  const tab = ["chat","report","reported"].includes(screen) ? "chats" : screen;
+  current = screen;
+  const tab = ["chat"].includes(screen) ? "chats" : ["report","reported"].includes(screen) ? (reporting?.kind === "take" ? "feed" : "chats") : screen;
   document.querySelectorAll("nav button").forEach(b => b.className = b.dataset.go === tab ? "green" : "");
-  if (screen === "discover") drawMatches();
+  if (screen === "feed") drawFeed(true);
+  if (screen === "post") drawPost();
   if (screen === "chats") drawChats();
-  if (screen === "sides") drawSides();
   if (screen === "profile") drawProfile();
   if (screen === "report") drawReport();
   // the address shows #rules or #privacy on those pages, and nothing on the others
@@ -1248,96 +333,190 @@ function go(screen) {
   window.scrollTo(0, 0);
 }
 
-// ---- Sides screen ----
-function drawSides() {
-  $("debate").checked = me.debate;
-  drawPicks();
-  drawGames();
-}
-// Your current picks, shown as buttons you can tap to remove
-function drawPicks() {
-  const groups = [["loves", "love", "green"], ["hates", "hate", "rust"]].map(([list, label, color]) => {
-    const group = el("div", "", "stack");
-    const chips = el("div", "", "chips");
-    me[list].forEach(name => {
-      const button = el("button", name + " ×", color);
-      button.setAttribute("aria-label", "Remove " + name);
-      button.onclick = () => { me[list] = me[list].filter(g => g !== name); save(); drawPicks(); drawGames(); };
-      chips.append(button);
-    });
-    if (me[list].length === 0) chips.append(el("span", "nothing yet"));
-    group.append(el("p", `${label} (${me[list].length}/${FREE_LIMIT})`), chips);
-    return group;
-  });
-  $("picks").replaceChildren(...groups);
-}
-// The game list: a few at a time, filtered by what is typed in the search box
-let shown = 8;
-function drawGames() {
-  const words = norm($("search").value).split(" ").filter(Boolean);
-  const query = words.join(" ");
-  // exact matches first, then names that start with what was typed, then the rest
-  const rank = game => norm(game.name) === query ? 0 : game.key.startsWith(query) ? 1 : 2;
-  // a game shows if it has any of the chosen types and any of the chosen themes (no chips on = everything)
-  const fits = (game, list) => list.length === 0 || list.some(tag => game.tags.includes(tag));
-  const found = GAMES.filter(game => fits(game, picked.types) && fits(game, picked.themes)
-    && words.every(word => game.key.includes(word))).sort((a, b) => rank(a) - rank(b));
-  const rows = found.slice(0, shown).map(game => {
-    const row = el("div", "", "row pick");
-    row.append(el("span", game.name, "grow"), choice(game.name, "loves", "Love", "green"), choice(game.name, "hates", "Hate", "rust"));
-    return row;
-  });
-  $("games").replaceChildren(...rows);
-  if (found.length === 0) $("games").append(el("p", picked.types.length + picked.themes.length
-    ? "No game fits these filters. Try switching some off." : "No game found. More are on the way."));
-  $("more").hidden = found.length <= shown;
-  $("more").textContent = `show more (${found.length - shown} left)`;
-}
-function choice(game, list, label, color) {
-  const picked = me[list].includes(game);
-  const button = el("button", label, picked ? color : "");
-  button.setAttribute("aria-pressed", picked);
-  button.setAttribute("aria-label", label + " " + game);
-  button.onclick = () => {
-    $("error").textContent = "";
-    if (picked) {
-      me[list] = me[list].filter(g => g !== game);
-    } else if (me[list].length < FREE_LIMIT) {
-      const other = list === "loves" ? "hates" : "loves";
-      me[other] = me[other].filter(g => g !== game);
-      me[list].push(game);
-    } else {
-      $("error").textContent = "That is the limit for now.";
-    }
-    save();
-    drawPicks();
-    drawGames();
+// ---- Feed screen ----
+function drawFeedCats() {
+  const chip = (label, cat) => {
+    const on = feed.cat === cat;
+    const b = el("button", label, on ? "chip green" : "chip");
+    b.type = "button";
+    b.setAttribute("aria-pressed", on);
+    b.onclick = () => { feed.cat = cat; drawFeed(true); };
+    return b;
   };
-  return button;
+  $("feedCats").replaceChildren(chip("all", null), ...CATEGORIES.map(c => chip(c, c)));
 }
-$("search").oninput = () => { shown = 8; drawGames(); };
-function drawFilters() {
-  const count = picked.types.length + picked.themes.length;
-  $("filterCount").textContent = count ? `filter games (${count} on)` : "filter games";
-  $("clearFilters").hidden = count === 0;
-  const group = (box, names, list) => $(box).replaceChildren(...Object.entries(names).map(([code, label]) => {
-    const on = list.includes(code);
-    const chip = el("button", label, on ? "chip green" : "chip");
-    chip.type = "button";
-    chip.setAttribute("aria-pressed", on);
-    chip.onclick = () => {
-      if (on) list.splice(list.indexOf(code), 1); else list.push(code);
-      shown = 8; drawFilters(); drawGames();
-    };
-    return chip;
+// fresh: start again from the newest take. Otherwise: add the next 30 older ones.
+async function drawFeed(fresh) {
+  drawFeedCats();
+  $("feedError").textContent = "";
+  if (!ready()) {
+    const hello = el("div", "", "card");
+    const button = el("button", "set up my profile", "green");
+    button.onclick = () => go("profile");
+    hello.append(el("strong", "welcome to provoke"),
+      el("span", "people post their hot takes here, and you can start a 1:1 chat with anyone whose take you disagree with. pick a name and confirm you are 18+ to see them."),
+      button);
+    $("feedList").replaceChildren(hello);
+    $("moreTakes").hidden = true;
+    return;
+  }
+  if (fresh) { feed.items = []; feed.done = false; }
+  if (feed.loading) return;
+  feed.loading = true;
+  let rows = [];
+  try {
+    if (LIVE) {
+      if (!(await needProfile())) return;
+      const before = feed.items.length ? feed.items[feed.items.length - 1].id : null;
+      const { data: got, error } = await sb.rpc("take_feed", { p_category: feed.cat, p_before: before });
+      if (error) throw error;
+      rows = (got || []).map(r => ({ id: r.id, user: { id: r.author, name: r.username, avatar: r.avatar_url },
+        body: r.body, category: r.category, at: r.created_at }));
+      feed.done = rows.length < 30;
+    } else {
+      const mine = data.takes.map(t => ({ ...t, user: { id: "me", name: me.name, avatar: me.avatar } }));
+      const demo = DEMO_TAKES.map(t => ({ ...t, at: new Date(Date.now() - t.hours * 3600000).toISOString() }));
+      rows = [...mine, ...demo]
+        .filter(t => !data.blocked.includes(t.user.name))
+        .filter(t => !feed.cat || t.category === feed.cat)
+        .sort((a, b) => new Date(b.at) - new Date(a.at));
+      feed.done = true;
+    }
+  } catch (e) {
+    console.error(e);
+    $("feedError").textContent = "Takes could not be loaded (" + (e.message || "unknown reason") + ").";
+    return;
+  } finally {
+    feed.loading = false;
+  }
+  feed.items.push(...rows);
+  $("feedList").replaceChildren(...feed.items.map(takeCard));
+  if (feed.items.length === 0) $("feedList").append(el("p", feed.cat
+    ? "No takes in " + feed.cat + " yet. Be the first."
+    : "No takes yet. Be the first: tap post."));
+  $("moreTakes").hidden = feed.done;
+}
+function isMine(take) { return LIVE ? take.user.id === uid : take.user.id === "me"; }
+function takeCard(take) {
+  const card = el("div", "", "card take");
+  const meta = el("div", "", "row meta");
+  const who = el("div", "", "grow");
+  who.append(el("strong", take.user.name), document.createElement("br"), el("small", take.category + " · " + ago(take.at), "cat"));
+  meta.append(avatarBox(take.user.name, take.user.avatar), who);
+  card.append(meta, el("p", take.body, "body"));
+  if (!isMine(take)) {
+    const row = el("div", "", "row");
+    const chat = el("button", "chat about this", "green grow");
+    chat.onclick = () => openChat(take.user, { take });
+    const report = el("button", "report", "quiet");
+    report.setAttribute("aria-label", "Report this take by " + take.user.name);
+    report.onclick = () => { reporting = { kind: "take", user: take.user, take }; go("report"); };
+    row.append(chat, report);
+    card.append(row);
+  } else {
+    card.append(el("small", "your take"));
+  }
+  return card;
+}
+$("moreTakes").onclick = () => drawFeed(false);
+
+// ---- Post screen ----
+function drawCatPick() {
+  $("catPick").replaceChildren(...CATEGORIES.map(cat => {
+    const on = postCat === cat;
+    const b = el("button", cat, on ? "chip green" : "chip");
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", on);
+    b.onclick = () => { postCat = cat; $("postError").textContent = ""; drawCatPick(); };
+    return b;
   }));
-  group("typeChips", TYPES, picked.types);
-  group("themeChips", THEMES, picked.themes);
 }
-$("clearFilters").onclick = () => { picked.types.length = 0; picked.themes.length = 0; shown = 8; drawFilters(); drawGames(); };
-drawFilters();
-$("more").onclick = () => { shown += 8; drawGames(); };
-$("debate").onchange = () => { me.debate = $("debate").checked; save(); };
+function drawCount() {
+  const n = $("takeText").value.length;
+  $("takeCount").textContent = n + "/" + TAKE_MAX;
+  $("takeCount").className = n > TAKE_MAX ? "count over" : "count";
+}
+$("takeText").oninput = drawCount;
+let leftToday = DAILY_TAKES;
+async function drawPost() {
+  drawCatPick();
+  drawCount();
+  $("postError").textContent = "";
+  let mine = [], next = null;
+  if (LIVE) {
+    if (!ready()) { $("takesLeft").textContent = ""; $("myTakes").replaceChildren(el("p", "Set up your profile to post.")); return; }
+    if (!(await needProfile())) return;
+    const [{ data: allowance }, { data: rows, error }] = await Promise.all([
+      sb.rpc("my_take_allowance"),
+      sb.from("takes").select("id, body, category, created_at, hidden").eq("author", uid).order("id", { ascending: false }).limit(50)
+    ]);
+    if (error) console.error(error);
+    leftToday = allowance?.[0]?.left_today ?? DAILY_TAKES;
+    next = allowance?.[0]?.next_at;
+    mine = (rows || []).map(r => ({ id: r.id, body: r.body, category: r.category, at: r.created_at, hidden: r.hidden }));
+  } else {
+    const dayAgo = Date.now() - 24 * 3600000;
+    const recent = data.posted.filter(at => new Date(at) > dayAgo).sort();
+    leftToday = Math.max(0, DAILY_TAKES - recent.length);
+    if (!leftToday) next = new Date(new Date(recent[recent.length - DAILY_TAKES]).getTime() + 24 * 3600000);
+    mine = [...data.takes].sort((a, b) => new Date(b.at) - new Date(a.at));
+  }
+  $("takesLeft").textContent = leftToday
+    ? `${leftToday} of ${DAILY_TAKES} takes left today`
+    : "That is all your takes for today. Next one " + (next ? "at " + new Date(next).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "tomorrow") + ".";
+  $("postTake").disabled = !leftToday;
+  $("myTakes").replaceChildren(...mine.map(myTakeCard));
+  if (mine.length === 0) $("myTakes").append(el("p", "Nothing yet."));
+}
+function myTakeCard(take) {
+  const card = el("div", "", "card take");
+  card.append(el("small", take.category + " · " + ago(take.at) + (take.hidden ? " · hidden after reports" : ""), "cat"), el("p", take.body, "body"));
+  const del = el("button", "delete", "rust");
+  let armed = false;
+  del.onclick = async () => {
+    if (!armed) { armed = true; del.textContent = "tap again to delete"; return; }
+    if (LIVE) {
+      const { error } = await sb.from("takes").delete().eq("id", take.id);
+      if (error) { $("postError").textContent = "Could not delete. Try again in a moment."; return; }
+    } else {
+      data.takes = data.takes.filter(t => t.id !== take.id);
+      save();
+    }
+    drawPost();
+  };
+  card.append(del);
+  return card;
+}
+$("postTake").onclick = async () => {
+  $("postError").textContent = "";
+  const body = $("takeText").value.trim();
+  if (!(await needProfile())) return;
+  if (body.length < 3) { $("postError").textContent = "Write your take first (at least 3 characters)."; return; }
+  if (body.length > TAKE_MAX) { $("postError").textContent = `Keep it to ${TAKE_MAX} characters.`; return; }
+  if (!postCat) { $("postError").textContent = "Pick a category."; return; }
+  $("postTake").disabled = true;
+  if (LIVE) {
+    const { error } = await sb.from("takes").insert({ author: uid, body, category: postCat });
+    if (error) {
+      console.error(error);
+      $("postError").textContent = /daily take limit/.test(error.message)
+        ? "That is all your takes for today." : "Your take could not be posted (" + error.message + ").";
+      $("postTake").disabled = false;
+      return;
+    }
+  } else {
+    if (leftToday <= 0) { $("postError").textContent = "That is all your takes for today."; $("postTake").disabled = false; return; }
+    const at = new Date().toISOString();
+    data.takes.push({ id: Date.now(), body, category: postCat, at });
+    data.posted.push(at);
+    save();
+  }
+  $("takeText").value = "";
+  postCat = null;
+  feed.cat = null;
+  go("feed");
+};
 
 // ---- Profile screen ----
 function drawProfile() {
@@ -1374,7 +553,12 @@ $("name").oninput = () => {
   clearTimeout(nameTimer);
   nameTimer = setTimeout(checkName, 500);
 };
-$("adult").onchange = () => { me.adult = $("adult").checked; save(); };
+$("adult").onchange = () => { me.adult = $("adult").checked; if (!me.adult) profileSaved = false; save(); };
+$("enter").onclick = async () => {
+  $("profileError").textContent = "";
+  if (LIVE) profileSaved = false;      // save now, so a taken name shows up here and not later
+  if (await needProfile()) go("feed");
+};
 
 // Shrinks the chosen photo to a small square so it is cheap to store
 $("change").onclick = () => $("file").click();
@@ -1403,31 +587,6 @@ $("file").onchange = event => {
   };
   img.src = URL.createObjectURL(file);
 };
-
-// Sends people to whichever screen still needs something, or on to their matches
-async function tryMatch() {
-  $("error").textContent = "";
-  $("profileError").textContent = "";
-  if (me.loves.length + me.hates.length === 0) {
-    go("sides");
-    $("error").textContent = "Pick at least one game to continue.";
-  } else if (me.name.trim().length < 2) {
-    go("profile");
-    $("profileError").textContent = "A username of at least 2 characters is needed to continue.";
-  } else if (!me.adult) {
-    go("profile");
-    $("profileError").textContent = "You need to be 18 or older, and agree to the rules and privacy policy, to continue.";
-  } else {
-    if (LIVE) {
-      clearTimeout(syncTimer);
-      const problem = await syncProfile();
-      if (problem) { go("profile"); $("profileError").textContent = problem; return; }
-    }
-    go("discover");
-  }
-}
-$("find").onclick = tryMatch;
-$("find2").onclick = tryMatch;
 
 function validEmail() {
   const email = $("email").value.trim();
@@ -1462,7 +621,7 @@ $("wipe").onclick = async () => {
   if (!armed) { armed = true; $("wipe").textContent = "tap again to delete everything"; return; }
   if (LIVE) {
     await sb.storage.from("avatars").remove([uid + "/avatar.jpg"]);
-    const { error } = await sb.rpc("delete_my_account");   // removes the profile, chats and the login itself
+    const { error } = await sb.rpc("delete_my_account");   // removes the profile, takes, chats and the login itself
     if (error) { $("acctError").textContent = "Deleting failed. Try again in a moment."; return; }
     await sb.auth.signOut();
   }
@@ -1470,101 +629,49 @@ $("wipe").onclick = async () => {
   location.reload();
 };
 
-// ---- Matching ----
-function findClashes(a, b) {
-  return [...a.loves.filter(g => b.hates.includes(g)), ...a.hates.filter(g => b.loves.includes(g))];
-}
-function findShared(a, b) {
-  return [...a.loves.filter(g => b.loves.includes(g)), ...a.hates.filter(g => b.hates.includes(g))];
-}
-
-// ---- Discover screen ----
-async function drawMatches() {
-  const opposites = mode === "opposites";
-  $("tabOpposites").className = "grow " + (opposites ? "rust" : "");
-  $("tabShared").className = "grow " + (opposites ? "" : "green");
-
-  if (!ready()) {
-    $("results").replaceChildren(el("p", "Pick your sides and set up your profile to see matches."));
-    return;
-  }
-  if (opposites && !me.debate) {
-    $("results").replaceChildren(el("p", "Opposites appear when open to debate is ticked in sides."));
-    return;
-  }
-
-  let found;
-  if (LIVE) {          // the database does the matching (the find_matches function)
-    const { data: rows, error } = await sb.rpc("find_matches", { kind: mode });
-    if (error) { console.error(error); $("results").replaceChildren(el("p", "Matches could not be loaded (" + error.message + ").")); return; }
-    found = rows.map(r => ({ user: { id: r.id, name: r.username }, games: r.games }));
-  } else {
-    const compare = opposites ? findClashes : findShared;
-    found = USERS.filter(user => !data.blocked.includes(user.name))
-      .map(user => ({ user, games: compare(me, user) }))
-      .filter(match => match.games.length > 0)
-      .sort((a, b) => b.games.length - a.games.length);
-  }
-
-  const cards = found.map(({ user, games }) => {
-    const card = el("div", "", "card");
-    card.append(el("strong", user.name));
-    games.forEach(game => {
-      const iLove = me.loves.includes(game);
-      const text = opposites
-        ? `${game}: you ${iLove ? "love" : "hate"} it, they ${iLove ? "hate" : "love"} it`
-        : `${game}: you both ${iLove ? "love" : "hate"} it`;
-      card.append(el("span", text));
-    });
-    const button = el("button", opposites ? "Start the argument" : "Start chatting", "green");
-    button.onclick = () => openChat(user, games);
-    card.append(button);
-    return card;
-  });
-  $("results").replaceChildren(...cards);
-  if (cards.length === 0) $("results").append(el("p", "No matches yet. More picks mean more matches."));
-}
-
 // ---- Chats screen ----
 async function drawChats() {
+  if (!ready()) { $("chatlist").replaceChildren(el("p", "Set up your profile, then start a chat from any take.")); return; }
   let items = [];
   if (LIVE) {
     // my_chats (update 2) gives each chat with the other person's name and the last message, newest first, blocked chats left out
     const { data: rows, error } = await sb.rpc("my_chats");
     if (error) { console.error(error); $("chatlist").replaceChildren(el("p", "Your chats could not be loaded (" + error.message + ").")); return; }
     items = (rows || []).filter(r => !live.blocked.includes(r.partner_id)).map(r => ({
-      user: { id: r.partner_id, name: r.partner_name }, games: r.topic || [],
-      preview: r.last_body ? r.last_body : "no messages yet. topic: " + (r.topic || []).join(", ")
+      user: { id: r.partner_id, name: r.partner_name }, chatId: r.chat_id,
+      preview: r.last_body ? r.last_body : "no messages yet. about: " + (r.topic || []).join(", ")
     }));
   } else {
     items = Object.values(data.convos).map(convo => ({
-      user: USERS.find(u => u.name === convo.name), games: convo.games,
-      preview: convo.log.length ? convo.log[convo.log.length - 1].text : "no messages yet"
+      user: convo.user, preview: convo.log.length ? convo.log[convo.log.length - 1].text : "no messages yet"
     }));
   }
   const cards = items.map(item => {
     const card = el("div", "", "card");
-    card.append(el("strong", item.user.name), el("span", item.preview));
+    card.append(el("strong", item.user.name), el("span", item.preview, "msgPreview"));
     const button = el("button", "Open chat", "green");
-    button.onclick = () => openChat(item.user, item.games);
+    button.onclick = () => openChat(item.user, { chatId: item.chatId });
     card.append(button);
     return card;
   });
   $("chatlist").replaceChildren(...cards);
-  if (cards.length === 0) $("chatlist").append(el("p", "No chats yet. Find someone in discover."));
+  if (cards.length === 0) $("chatlist").append(el("p", "No chats yet. Find a take you disagree with and tap chat about this."));
 }
 
 // ---- One chat ----
-const REPLIES = ["Why do you think that?", "Give me one example.", "Fair point, but I’m not convinced."];
-
-// Finds the chat between you and this person, or starts it
-async function liveConversation(user, games) {
-  // start_chat (update 2) reuses the chat if the two of you already have one, and refuses if either blocked the other
-  const { data: id, error } = await sb.rpc("start_chat", { p_other: user.id, p_games: games || [] });
-  if (error) {
-    // the database only says "blocked", so check our own blocks list to tell which side did it
-    if (/blocked/.test(error.message)) throw new Error(live.blocked.includes(user.id) ? "you have blocked this user" : "this user has blocked you");
-    throw error;
+// Opens the chat with this person: from a take ({ take }) or from the chats list ({ chatId }).
+async function liveConversation(user, { take, chatId }) {
+  let id = chatId;
+  if (take) {
+    // start_take_chat (update 7) reuses the chat if the two of you already have one, sets its topic to this take,
+    // and refuses if either of you blocked the other
+    const { data, error } = await sb.rpc("start_take_chat", { p_take: take.id });
+    if (error) {
+      // the database only says "blocked", so check our own blocks list to tell which side did it
+      if (/blocked/.test(error.message)) throw new Error(live.blocked.includes(user.id) ? "you have blocked this user" : "this user has blocked you");
+      throw error;
+    }
+    id = data;
   }
   const { data: convo, error: readError } = await sb.from("conversations").select("id, topic").eq("id", id).single();
   if (readError) throw readError;
@@ -1574,9 +681,7 @@ async function liveConversation(user, games) {
   if (msgError) throw msgError;
   const more = (rows || []).length > 200;       // asking for one extra tells us whether older ones exist
   const log = (rows || []).slice(0, 200).reverse().map(r => ({ text: r.body, mine: r.sender === uid }));
-  // their current picks, so the chat can say where you agree and where you clash
-  const { data: them } = await sb.from("profiles").select("loves, hates").eq("id", user.id).maybeSingle();
-  return { id, topic: convo.topic, log, more, them: them || { loves: [], hates: [] } };
+  return { id, topic: convo.topic || [], log, more };
 }
 // New messages from the other person appear live
 function subscribe(id) {
@@ -1593,51 +698,42 @@ function subscribe(id) {
 function closeChannel() {
   if (live.channel) { sb.removeChannel(live.channel); live.channel = null; }
 }
-async function openChat(user, games) {
-  let topic, log, more = false, them;
+async function openChat(user, from) {
+  if (!(await needProfile())) return;
+  let topic, log, more = false;
   try {
     if (LIVE) {
-      const convo = await liveConversation(user, games);
+      const convo = await liveConversation(user, from);
       live.convoId = convo.id;
       topic = convo.topic;
       log = convo.log;
       more = convo.more;
-      them = convo.them;
       subscribe(convo.id);
     } else {
-      const convo = data.convos[user.name] ||= { name: user.name, games, log: [] };
-      topic = convo.games;
+      const convo = data.convos[user.name] ||= { user, topic: [], log: [] };
+      if (from.take) { convo.topic = [from.take.body]; save(); }
+      topic = convo.topic;
       log = convo.log;
-      them = USERS.find(u => u.name === user.name) || { loves: [], hates: [] };
     }
   } catch (e) {
     console.error(e);
     notice("The chat could not be opened (" + (e.message || "unknown reason") + ").");
     return;
   }
+  notice("");
   partner = user;
   chatLog = log;
   $("who").textContent = user.name;
-  $("topic").replaceChildren(...describeTopic(topic, them));
+  // The take this chat is about. Chats from before takes existed show the games they were about.
+  $("topic").textContent = topic.length ? "about: " + topic.join(", ") : "";
+  $("topic").hidden = !topic.length;
   $("log").replaceChildren(...(LIVE ? [] : [el("p", "Demo: this person is simulated.")]),
     ...(more ? [el("p", "Only the latest 200 messages are shown.")] : []),
     ...log.map(m => el("div", m.text, m.mine ? "msg mine" : "msg")));
   $("nudge").hidden = true;
   go("chat");
   if (log.length) $("form").scrollIntoView({ block: "end" });   // long chats open at the newest message
-  if (!LIVE && log.length === 0) say(`Let’s talk about ${topic[0]}. What’s your take?`);
-}
-// One line per game: where the two of you agree or clash, in the same words as the match cards.
-// Uses today's picks, so a game either of you has since dropped just shows its name.
-function describeTopic(games, them) {
-  const side = (person, game) => person.loves.includes(game) ? "love" : person.hates.includes(game) ? "hate" : null;
-  return games.map(game => {
-    const mine = side(me, game), theirs = side(them, game);
-    const text = !mine || !theirs ? game
-      : mine === theirs ? `${game}: you both ${mine} it`
-      : `${game}: you ${mine} it, they ${theirs} it`;
-    return el("span", text, mine && theirs ? (mine === theirs ? "agree" : "clash") : "");
-  });
+  if (!LIVE && log.length === 0) say("Go on then. Tell me why I’m wrong.");
 }
 // Demo only: adds a message to the pretend chat
 function say(text, mine) {
@@ -1696,28 +792,30 @@ $("text").onkeydown = event => {
   }
 };
 $("leave").onclick = () => { closeChat(); go("chats"); };
-async function blockPartner() {
+// Blocks someone: their takes and your chat with them disappear for both of you
+async function blockUser(user) {
   if (LIVE) {
-    const { error } = await sb.from("blocks").insert({ blocker: uid, blocked: partner.id });
-    if (error) { notice("Could not block. Try again in a moment."); return; }
-    live.blocked.push(partner.id);
+    const { error } = await sb.from("blocks").insert({ blocker: uid, blocked: user.id });
+    if (error && error.code !== "23505") { notice("Could not block. Try again in a moment."); return false; }
+    live.blocked.push(user.id);
   } else {
-    data.blocked.push(partner.name);
-    delete data.convos[partner.name];
+    data.blocked.push(user.name);
+    delete data.convos[user.name];
     save();
   }
-  closeChat();
-  go("chats");
+  return true;
 }
-$("block").onclick = blockPartner;
-$("reportBtn").onclick = () => go("report");
+$("block").onclick = async () => { if (await blockUser(partner)) { closeChat(); go("chats"); } };
+$("reportBtn").onclick = () => { reporting = { kind: "chat", user: partner }; go("report"); };
 
 // ---- Reports ----
 const REASONS = ["harassment or threats", "hate or discrimination", "sexual content", "someone who seems under 18",
   "sharing personal information", "spam or scams", "someone seems to be in danger", "something else"];
 
 function drawReport() {
-  $("reportWho").textContent = "Reporting " + partner.name + ". The last messages of this chat are sent with the report so we can see what happened.";
+  $("reportWho").textContent = reporting.kind === "take"
+    ? "Reporting this take by " + reporting.user.name + ": “" + reporting.take.body + "”. A copy of it is sent with the report."
+    : "Reporting " + reporting.user.name + ". The last messages of this chat are sent with the report so we can see what happened.";
   $("reasons").replaceChildren(...REASONS.map(reason => {
     const label = document.createElement("label");
     const radio = document.createElement("input");
@@ -1730,51 +828,59 @@ function drawReport() {
   $("details").value = "";
   $("reportError").textContent = "";
 }
-// Live: report_user (update 2) files it and copies the last 10 messages itself (you read it in Supabase > Table Editor).
-// Demo: stays in this browser.
+// Live: report_user (update 2) for chats copies the last 10 messages itself; report_take (update 7) copies the take.
+// You read them in Supabase > Table Editor > reports. Demo: stays in this browser.
 async function sendReport(report) {
   if (!LIVE) { data.reports.push(report); save(); return true; }
-  if (!live.convoId) return false;
-  const { error } = await sb.rpc("report_user", { p_chat: live.convoId, p_reason: report.reason, p_details: report.details || null });
+  const { error } = reporting.kind === "take"
+    ? await sb.rpc("report_take", { p_take: reporting.take.id, p_reason: report.reason, p_details: report.details || null })
+    : live.convoId ? await sb.rpc("report_user", { p_chat: live.convoId, p_reason: report.reason, p_details: report.details || null })
+    : { error: "no chat" };
   if (error) console.error("Report failed:", error);
   return !error;
 }
 $("sendReport").onclick = async () => {
-  const picked = document.querySelector("input[name=reason]:checked");
-  if (!picked) { $("reportError").textContent = "Pick a reason to continue."; return; }
+  const choice = document.querySelector("input[name=reason]:checked");
+  if (!choice) { $("reportError").textContent = "Pick a reason to continue."; return; }
   const ok = await sendReport({
     at: new Date().toISOString(),
-    who: partner.name,
-    reason: picked.value,
+    who: reporting.user.name,
+    reason: choice.value,
     details: $("details").value.trim().slice(0, 500),
-    context: chatLog.slice(-10)
+    context: reporting.kind === "take" ? [{ take: reporting.take.body }] : chatLog.slice(-10)
   });
   if (!ok) { $("reportError").textContent = "The report could not be sent. Try again in a moment."; return; }
-  $("reportedText").textContent = "Your report about " + partner.name + " was sent. Thank you for helping keep provoke friendly." + (LIVE ? "" : " (Demo: it is stored in this browser only.)");
+  $("reportedText").textContent = "Your report about " + reporting.user.name + " was sent. Thank you for helping keep provoke friendly." + (LIVE ? "" : " (Demo: it is stored in this browser only.)");
+  $("backAfter").textContent = reporting.kind === "take" ? "back to takes" : "back to chat";
   go("reported");
 };
-$("cancelReport").onclick = () => go("chat");
-$("blockAfter").onclick = blockPartner;
-$("backToChat").onclick = () => go("chat");
+const backFromReport = () => reporting?.kind === "take" ? go("feed") : go("chat");
+$("cancelReport").onclick = backFromReport;
+$("backAfter").onclick = backFromReport;
+$("blockAfter").onclick = async () => {
+  if (!(await blockUser(reporting.user))) return;
+  if (reporting.kind === "chat") { closeChat(); go("chats"); } else go("feed");
+};
 
 // ---- Rules and privacy policy (draft: have it checked before you rely on it) ----
 const RULES = [
   ["be 18 or older", "provoke is for adults only."],
-  ["argue about the thing, not the person", "strong opinions and heated takes are the point, and caps are welcome. insults aimed at the person, threats and harassment are not."],
+  ["hot takes, not hit pieces", "a take is an opinion about a thing: food, films, music, habits, anything. strong opinions are the point, and caps are welcome. takes about real private people, or made to hurt someone, are not allowed."],
+  ["argue about the thing, not the person", "in chats, go after the take, not the person who wrote it. insults, threats and harassment are not allowed."],
   ["no hate", "criticize ideas all you like, but do not attack people for who they are: race, religion, sexuality, gender, disability or nationality."],
   ["keep it clean and legal", "no sexual content, nothing involving minors, no encouraging self-harm and nothing illegal."],
   ["keep it private", "do not share your own or anyone else's personal details, such as real names, addresses, phone numbers or other accounts, and do not ask others for theirs."],
-  ["no spam or scams", "no ads, no selling things and no scams."],
+  ["no spam or scams", "no ads, no selling things and no scams. each person can post " + DAILY_TAKES + " takes a day."],
   ["no dodging", "one profile each. do not make new profiles to get around a block or a ban."],
-  ["you are in control", "you can leave any chat, block anyone and report anything at any time. if someone seems to be in danger, contact your local emergency services (112 in the eu). we may remove messages or profiles that break these rules."]
+  ["you are in control", "you can leave any chat, block anyone and report any take or chat at any time. takes reported by several people are hidden until we look at them. if someone seems to be in danger, contact your local emergency services (112 in the eu). we may remove takes, messages or profiles that break these rules."]
 ];
 const PRIVACY = [
-  ["who runs provoke", `provoke is run by ${OPERATOR} in greece. contact: ${CONTACT}. last updated december 20, 2026.`],
-  ["what we collect", "your username and your game picks. optionally a profile picture and an email address. the messages you send in chats, and any reports you send or that are made about you. basic technical data such as your ip address, which our hosts process to run and secure the site. we never ask for your real name, phone number or location. only a username and your picks are needed to use provoke, everything else is optional."],
-  ["why, and our legal basis", "to run the site: show your profile, find matches and deliver chats (needed to provide the service). to keep people safe: handle reports, block abuse and enforce the rules (our legitimate interest). to let you log in again with an email address: your consent, which you can withdraw at any time by deleting your profile."],
-  ["who can see it", "other people see your username, picture and picks. your email is never shown to anyone. a chat is visible to the person you are chatting with. if a chat is reported, we may read the reported messages."],
+  ["who runs provoke", `provoke is run by ${OPERATOR} in greece. contact: ${CONTACT}. last updated december 21, 2026.`],
+  ["what we collect", "your username and the hot takes you post. optionally a profile picture and an email address. the messages you send in chats, and any reports you send or that are made about you. basic technical data such as your ip address, which our hosts process to run and secure the site. we never ask for your real name, phone number or location. only a username is needed to use provoke, everything else is optional."],
+  ["why, and our legal basis", "to run the site: show your profile and takes, and deliver chats (needed to provide the service). to keep people safe: handle reports, limit spam, block abuse and enforce the rules (our legitimate interest). to let you log in again with an email address: your consent, which you can withdraw at any time by deleting your profile."],
+  ["who can see it", "everyone on provoke sees your username, picture and the takes you post. your email is never shown to anyone. a chat is visible to the person you are chatting with. if a take or chat is reported, we may read the reported take or messages."],
   ["who we share it with", "only the services that run the site: supabase (database and logins) and cloudflare (hosting). they process data for us and may do so outside the eu, under standard safeguards. we do not sell your data and we do not show ads."],
-  ["how long we keep it", "your profile, picks, picture and chats stay until you delete your profile, which removes them. reports, and the messages attached to them, are kept for up to 12 months for safety. profiles unused for 12 months may be deleted."],
+  ["how long we keep it", "your profile, takes, picture and chats stay until you delete them or your profile. deleting your profile removes all of them. reports, and the takes or messages attached to them, are kept for up to 12 months for safety. profiles unused for 12 months may be deleted."],
   ["your rights", `you can ask to see, correct, export or delete your data, object to how we use it or withdraw consent by emailing ${CONTACT}. you can also complain to the hellenic data protection authority (dpa.gr) or the authority in your country.`],
   ["age", "provoke is for people aged 18 and over. if we learn that someone is under 18 we will remove their profile."],
   ["changes", "if we change this policy in a meaningful way, we will say so on the site."]
@@ -1798,14 +904,12 @@ function route() {
 }
 window.onhashchange = route;
 
-// ---- Tabs and start ----
-$("tabOpposites").onclick = () => { mode = "opposites"; drawMatches(); };
-$("tabShared").onclick = () => { mode = "shared"; drawMatches(); };
+// ---- Start ----
 // The top menu always leaves the chat, so close it fully (stops live updates for that chat)
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { if (partner) closeChat(); go(b.dataset.go); });
 (async () => {
   await connect();
-  go(ready() ? "discover" : "sides");
+  go(ready() ? "feed" : "profile");
   route();
 })();
 </script>
