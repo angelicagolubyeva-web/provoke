@@ -67,12 +67,14 @@
   .take .row { gap:10px; }
   .take .row .green { padding:0 10px; white-space:nowrap; }
   .take .quiet { flex:none; width:80px; padding:0; background:transparent; }
-  .take .star { flex:none; width:44px; padding:0; font-size:22px; background:transparent; }
-  .take .star.on { color:var(--copper); }
+  .take .star { flex:none; width:44px; padding:0; display:flex; align-items:center; justify-content:center; background:transparent; }
+  .take .star svg { width:28px; height:28px; fill:none; stroke:var(--copper); stroke-width:2; stroke-linejoin:round; }
+  .take .star.on svg { fill:var(--copper); }
+  #postCats summary { cursor:pointer; line-height:40px; }
+  #postCats .chips { margin-top:10px; }
   .take .own { align-items:center; justify-content:space-between; }
   #feedFilter summary { cursor:pointer; line-height:40px; }
   #feedFilter .chips { margin-top:10px; }
-  select { width:100%; cursor:pointer; }
   .cat { color:var(--copper); }
   #takeText { height:120px; max-height:none; text-transform:none; }
   .count { align-self:flex-end; font-size:13px; }
@@ -86,7 +88,7 @@
 </head>
 <body>
 <main>
-  <header class="brand"><div class="name">provoke</div><p>find someone who disagrees with you</p></header>
+  <header class="brand"><div class="name">provoke</div><p>and see what happens</p></header>
   <nav>
     <button data-go="feed">takes</button>
     <button data-go="post">post</button>
@@ -107,11 +109,14 @@
   </section>
 
   <section id="post" hidden>
-    <h1>post a take</h1>
-    <p>say something people will want to argue with. about things, not about people.</p>
-    <textarea id="takeText" aria-label="Your take" placeholder="pineapple belongs on pizza and i will not be taking questions" maxlength="280"></textarea>
+    <h1>post your take</h1>
+    <p>any thoughts? don't be shy, let the whole internet know. see what strangers have to say about them.</p>
+    <textarea id="takeText" aria-label="Your take" maxlength="280"></textarea>
     <span id="takeCount" class="count">0/280</span>
-    <select id="catPick" aria-label="Category"></select>
+    <details id="postCats">
+      <summary id="postCatLabel">categories: pick up to 3</summary>
+      <div id="catPick" class="chips" role="group" aria-label="Categories, up to 3"></div>
+    </details>
     <p id="postError" role="alert"></p>
     <p id="takesLeft"></p>
     <button id="postTake" class="green">post it</button>
@@ -199,8 +204,9 @@ const OPERATOR = "emmonimou";            // who runs the site (shown in the priv
 const CONTACT = "emmonimou@gmail.com"; // where people reach you
 const DAILY_TAKES = 3;                    // takes each person can post per 24 hours (also set in supabase-update-7.sql)
 const TAKE_MAX = 280;                     // longest take, in characters (the database also allows up to 280)
-// The categories, in the order shown. The database has the same list (supabase-update-8.sql, part 1):
+// The categories, in the order shown. The database has the same list (supabase-update-9.sql, part 1):
 // to add one, add it in both places.
+const MAX_CATEGORIES = 3;                 // categories per take (also set in supabase-update-9.sql)
 const CATEGORIES = ["life", "relationships", "politics", "religion", "philosophy", "history", "science", "physics", "chemistry",
   "biology", "space", "astrology", "tech", "internet", "money", "work & school", "food", "movies & tv", "music", "books",
   "art & design", "fashion", "games", "sports", "travel", "animals", "random"];
@@ -212,12 +218,21 @@ const SUPABASE_KEY = "sb_publishable_d4WNkYi3eAEaVUnI6qqVcw_GbSHtnOO";
 
 // Pretend takes for the demo, used only while there is no Supabase key
 const DEMO_TAKES = [
-  { id:-1, user:{ id:"d1", name:"tea_goblin" },  category:"food",        hours:1,  body:"Cereal is a soup. The milk is the broth. I will not be elaborating." },
-  { id:-2, user:{ id:"d2", name:"nightbus42" },  category:"movies & tv", hours:3,  body:"Every movie is 20 minutes too long, and the director knows it." },
-  { id:-3, user:{ id:"d3", name:"retro_wolf" },  category:"music",       hours:5,  body:"Nobody actually likes jazz. They like being seen liking jazz." },
-  { id:-4, user:{ id:"d1", name:"tea_goblin" },  category:"life",        hours:9,  body:"Replying \"k\" to a long message should be a crime." },
-  { id:-5, user:{ id:"d2", name:"nightbus42" },  category:"tech",        hours:20, body:"Dark mode is overrated and makes everything harder to read." },
-  { id:-6, user:{ id:"d3", name:"retro_wolf" },  category:"games",       hours:30, body:"Open world games were better when the world was smaller." }
+  { id:-1, user:{ id:"d1", name:"tea_goblin" },  categories:["food"],                hours:1,  body:"Cereal is a soup. The milk is the broth. I will not be elaborating." },
+  { id:-2, user:{ id:"d2", name:"nightbus42" },  categories:["movies & tv"],         hours:3,  body:"Every movie is 20 minutes too long, and the director knows it." },
+  { id:-3, user:{ id:"d3", name:"retro_wolf" },  categories:["music", "philosophy"], hours:5,  body:"Nobody actually likes jazz. They like being seen liking jazz." },
+  { id:-4, user:{ id:"d1", name:"tea_goblin" },  categories:["life", "internet"],    hours:9,  body:"Replying \"k\" to a long message should be a crime." },
+  { id:-5, user:{ id:"d2", name:"nightbus42" },  categories:["tech"],                hours:20, body:"Dark mode is overrated and makes everything harder to read." },
+  { id:-6, user:{ id:"d3", name:"retro_wolf" },  categories:["games"],               hours:30, body:"Open world games were better when the world was smaller." }
+];
+// Example takes shown in the empty post box, one picked at random. Based on what people argued about online in 2026.
+const EXAMPLES = [
+  "Social media should be banned for everyone under 16. Fight me.",
+  "Using AI for homework is no worse than using a calculator.",
+  "2026 is not the new 2016. You just miss being younger.",
+  "Politicians should have an age limit, same as pilots.",
+  "Dating apps made dating worse for everyone.",
+  "Athletes are not overpaid. The owners are."
 ];
 const REPLIES = ["Why do you think that?", "Give me one example.", "Fair point, but I’m not convinced."];
 
@@ -227,6 +242,8 @@ let data = { me:{ name:"", avatar:"", adult:false, email:"" }, takes:[], posted:
 try { const old = JSON.parse(localStorage.getItem(KEY)); if (old) data = Object.assign(data, old); } catch (e) {}
 const me = data.me;
 data.favs ||= [];                 // demo only: the starred takes
+// a take saved before several categories were possible has only .category
+const catsOf = take => take.categories || (take.category ? [take.category] : []);
 
 let LIVE = false;                 // true once we are connected to Supabase
 let sb = null, uid = null;        // the Supabase client and this visitor's id
@@ -390,14 +407,14 @@ async function drawFeed(fresh) {
       const { data: got, error } = await sb.rpc("take_feed", { p_category: feed.cat, p_before: before });
       if (error) throw error;
       rows = (got || []).map(r => ({ id: r.id, user: { id: r.author, name: r.username, avatar: r.avatar_url },
-        body: r.body, category: r.category, at: r.created_at }));
+        body: r.body, categories: r.categories, at: r.created_at }));
       feed.done = rows.length < 30;
     } else {
       const mine = data.takes.map(t => ({ ...t, user: { id: "me", name: me.name, avatar: me.avatar } }));
       const demo = DEMO_TAKES.map(t => ({ ...t, at: new Date(Date.now() - t.hours * 3600000).toISOString() }));
       rows = [...mine, ...demo]
         .filter(t => !data.blocked.includes(t.user.name))
-        .filter(t => !feed.cat || t.category === feed.cat)
+        .filter(t => !feed.cat || catsOf(t).includes(feed.cat))
         .sort((a, b) => new Date(b.at) - new Date(a.at));
       feed.done = true;
     }
@@ -420,7 +437,7 @@ function takeCard(take) {
   const card = el("div", "", "card take");
   const meta = el("div", "", "row meta");
   const who = el("div", "", "grow");
-  who.append(el("strong", take.user.name), document.createElement("br"), el("small", take.category + " · " + ago(take.at), "cat"));
+  who.append(el("strong", take.user.name), document.createElement("br"), el("small", catsOf(take).join(", ") + " · " + ago(take.at), "cat"));
   meta.append(avatarBox(take.user.name, take.user.avatar), who);
   card.append(meta, el("p", take.body, "body"));
   if (!isMine(take)) {
@@ -444,7 +461,7 @@ function starButton(take) {
   const button = el("button", "", "star");
   const paint = () => {
     const on = favs.has(take.id);
-    button.textContent = on ? "★" : "☆";
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>';
     button.className = on ? "star on" : "star";
     button.setAttribute("aria-pressed", on);
     button.setAttribute("aria-label", (on ? "Remove from favorites: " : "Save to favorites: ") + take.body.slice(0, 60));
@@ -471,16 +488,27 @@ function starButton(take) {
 $("moreTakes").onclick = () => drawFeed(false);
 
 // ---- Post screen ----
+// The categories for the take being written: tap to add or remove, up to MAX_CATEGORIES
+let postCats = [];
 function drawCatPick() {
-  const blank = el("option", "pick a category");
-  blank.value = "";
-  $("catPick").replaceChildren(blank, ...CATEGORIES.map(cat => {
-    const option = el("option", cat);
-    option.value = cat;
-    return option;
+  $("postCatLabel").textContent = postCats.length
+    ? "categories: " + postCats.join(", ") + ` (${postCats.length}/${MAX_CATEGORIES})`
+    : `categories: pick up to ${MAX_CATEGORIES}`;
+  const full = postCats.length >= MAX_CATEGORIES;
+  $("catPick").replaceChildren(...CATEGORIES.map(cat => {
+    const on = postCats.includes(cat);
+    const b = el("button", cat, on ? "chip green" : "chip");
+    b.type = "button";
+    b.setAttribute("aria-pressed", on);
+    b.disabled = full && !on;
+    b.onclick = () => {
+      postCats = on ? postCats.filter(c => c !== cat) : [...postCats, cat];
+      $("postError").textContent = "";
+      drawCatPick();
+    };
+    return b;
   }));
 }
-$("catPick").onchange = () => { $("postError").textContent = ""; };
 function drawCount() {
   const n = $("takeText").value.length;
   $("takeCount").textContent = n + "/" + TAKE_MAX;
@@ -490,6 +518,7 @@ $("takeText").oninput = drawCount;
 let leftToday = DAILY_TAKES;
 async function drawPost() {
   drawCatPick();
+  $("takeText").placeholder = EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)];
   drawCount();
   $("postError").textContent = "";
   let mine = [], next = null;
@@ -498,12 +527,12 @@ async function drawPost() {
     if (!(await needProfile())) return;
     const [{ data: allowance }, { data: rows, error }] = await Promise.all([
       sb.rpc("my_take_allowance"),
-      sb.from("takes").select("id, body, category, created_at, hidden").eq("author", uid).order("id", { ascending: false }).limit(50)
+      sb.from("takes").select("id, body, categories, created_at, hidden").eq("author", uid).order("id", { ascending: false }).limit(50)
     ]);
     if (error) console.error(error);
     leftToday = allowance?.[0]?.left_today ?? DAILY_TAKES;
     next = allowance?.[0]?.next_at;
-    mine = (rows || []).map(r => ({ id: r.id, body: r.body, category: r.category, at: r.created_at, hidden: r.hidden }));
+    mine = (rows || []).map(r => ({ id: r.id, body: r.body, categories: r.categories, at: r.created_at, hidden: r.hidden }));
   } else {
     const dayAgo = Date.now() - 24 * 3600000;
     const recent = data.posted.filter(at => new Date(at) > dayAgo).sort();
@@ -513,14 +542,22 @@ async function drawPost() {
   }
   $("takesLeft").textContent = leftToday
     ? `${leftToday} of ${DAILY_TAKES} takes left today`
-    : "That is all your takes for today. Next one " + (next ? "at " + new Date(next).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "tomorrow") + ".";
+    : "That is all your takes for today. Your next one " + (next ? "can go up " + whenNext(new Date(next)) : "can go up tomorrow") + ".";
   $("postTake").disabled = !leftToday;
   $("myTakes").replaceChildren(...mine.map(myTakeCard));
   if (mine.length === 0) $("myTakes").append(el("p", "Nothing yet."));
 }
+// "today at 16:00", "tomorrow at 16:00" or "on Wed 24 Dec at 16:00", in the visitor's own time
+function whenNext(date) {
+  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(date) - day(new Date())) / 86400000);
+  const dateText = date.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+  return (days === 0 ? "today, " : days === 1 ? "tomorrow, " : "on ") + dateText + " at " + time;
+}
 function myTakeCard(take) {
   const card = el("div", "", "card take");
-  card.append(el("small", take.category + " · " + ago(take.at) + (take.hidden ? " · hidden after reports" : ""), "cat"), el("p", take.body, "body"));
+  card.append(el("small", catsOf(take).join(", ") + " · " + ago(take.at) + (take.hidden ? " · hidden after reports" : ""), "cat"), el("p", take.body, "body"));
   const del = el("button", "delete", "rust");
   let armed = false;
   del.onclick = async () => {
@@ -543,11 +580,10 @@ $("postTake").onclick = async () => {
   if (!(await needProfile())) return;
   if (body.length < 3) { $("postError").textContent = "Write your take first (at least 3 characters)."; return; }
   if (body.length > TAKE_MAX) { $("postError").textContent = `Keep it to ${TAKE_MAX} characters.`; return; }
-  const postCat = $("catPick").value;
-  if (!postCat) { $("postError").textContent = "Pick a category."; return; }
+  if (!postCats.length) { $("postError").textContent = "Pick at least one category."; $("postCats").open = true; return; }
   $("postTake").disabled = true;
   if (LIVE) {
-    const { error } = await sb.from("takes").insert({ author: uid, body, category: postCat });
+    const { error } = await sb.from("takes").insert({ author: uid, body, categories: postCats });
     if (error) {
       console.error(error);
       $("postError").textContent = /daily take limit/.test(error.message)
@@ -558,11 +594,13 @@ $("postTake").onclick = async () => {
   } else {
     if (leftToday <= 0) { $("postError").textContent = "That is all your takes for today."; $("postTake").disabled = false; return; }
     const at = new Date().toISOString();
-    data.takes.push({ id: Date.now(), body, category: postCat, at });
+    data.takes.push({ id: Date.now(), body, categories: postCats, at });
     data.posted.push(at);
     save();
   }
   $("takeText").value = "";
+  postCats = [];
+  $("postCats").open = false;
   feed.cat = null;
   go("feed");
 };
@@ -715,12 +753,12 @@ async function drawFavorites() {
     const { data: rows, error } = await sb.rpc("my_favorites");
     if (error) { console.error(error); $("favList").replaceChildren(el("p", "Your favorites could not be loaded (" + error.message + ").")); return; }
     items = (rows || []).map(r => ({ id: r.id, user: { id: r.author, name: r.username, avatar: r.avatar_url },
-      body: r.body, category: r.category, at: r.created_at }));
+      body: r.body, categories: r.categories, at: r.created_at }));
   } else {
     items = data.favs.filter(t => !data.blocked.includes(t.user.name) && (t.user.id !== "me" || data.takes.some(m => m.id === t.id)));
   }
   $("favList").replaceChildren(...items.map(takeCard));
-  if (items.length === 0) $("favList").append(el("p", "Nothing saved yet. Tap ☆ on any take to keep it here."));
+  if (items.length === 0) $("favList").append(el("p", "Nothing saved yet. Tap the star on any take to keep it here."));
 }
 
 // ---- One chat ----
