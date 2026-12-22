@@ -61,18 +61,27 @@
   .take { gap:10px; }
   .take .meta { align-items:center; gap:10px; }
   .take .meta .avatar { width:40px; height:40px; font-size:20px; }
-  .take .meta small { font-size:13px; opacity:.75; white-space:nowrap; }
+  .take .meta small { font-size:13px; opacity:.75; }
   .take .body { text-transform:none; font-size:18px; line-height:26px; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .take .row button { margin-top:10px; }
-  .take .row { gap:10px; }
-  .take .row .green { padding:0 10px; white-space:nowrap; }
-  .take .quiet { flex:none; width:80px; padding:0; background:transparent; }
-  .take .star { flex:none; width:44px; padding:0; display:flex; align-items:center; justify-content:center; background:transparent; }
-  .take .star svg { width:28px; height:28px; fill:none; stroke:var(--copper); stroke-width:2; stroke-linejoin:round; }
+  /* The bottom line of a take. The chat button's text shrinks a little on very narrow phones so it is never cut off. */
+  .take { container-type:inline-size; }
+  .take .actions { gap:8px; align-items:center; }
+  .take .actions button { margin-top:0; }   /* cards normally push their button down 20px; not here */
+  .take .actions .green { padding:0 6px; white-space:nowrap; font-size:min(calc(100px / 6), calc((100cqw - 104px) / 9)); }
+  /* The star and the report sign: same size, same line weight; the sign is the red of the roof in the banner */
+  .take .icon { flex:none; width:40px; padding:0; display:flex; align-items:center; justify-content:center; background:transparent; }
+  .take .icon svg { width:28px; height:28px; fill:none; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+  .take .report svg { stroke:var(--rust); }
+  .take .report circle { fill:var(--rust); stroke:none; }
+  /* The chat scrolls inside its own box, so the page stays the same length however long the chat gets */
+  #log { box-sizing:border-box; height:max(260px, 100dvh - 520px); overflow-y:auto; overscroll-behavior:contain; padding:10px; gap:10px;
+    border:1px solid var(--edge); border-radius:6px; background:rgba(242,228,200,.35); }
+  #log p { text-align:center; font-size:13px; }
+  .chatAbout { text-transform:none; font-size:13px; opacity:.8; overflow-wrap:anywhere; }
+  .take .star svg { stroke:var(--copper); }
   .take .star.on svg { fill:var(--copper); }
   #postCats summary { cursor:pointer; line-height:40px; }
   #postCats .chips { margin-top:10px; }
-  .take .own { align-items:center; justify-content:space-between; }
   #feedFilter summary { cursor:pointer; line-height:40px; }
   #feedFilter .chips { margin-top:10px; }
   .cat { color:var(--copper); }
@@ -110,7 +119,7 @@
 
   <section id="post" hidden>
     <h1>post your take</h1>
-    <p>any thoughts? don't be shy, let the whole internet know. see what strangers have to say about them.</p>
+    <p>any thoughts? don't be shy, let the whole internet know. see what strangers have to say about it.</p>
     <textarea id="takeText" aria-label="Your take" maxlength="280"></textarea>
     <span id="takeCount" class="count">0/280</span>
     <details id="postCats">
@@ -437,32 +446,34 @@ function takeCard(take) {
   const card = el("div", "", "card take");
   const meta = el("div", "", "row meta");
   const who = el("div", "", "grow");
-  who.append(el("strong", take.user.name), document.createElement("br"), el("small", catsOf(take).join(", ") + " · " + ago(take.at), "cat"));
+  who.append(el("strong", take.user.name), document.createElement("br"),
+    el("small", (isMine(take) ? "your take · " : "") + catsOf(take).join(", ") + " · " + ago(take.at), "cat"));
   meta.append(avatarBox(take.user.name, take.user.avatar), who);
   card.append(meta, el("p", take.body, "body"));
+  // Bottom line: chat about this, then the star and the report sign (only the star on your own takes)
+  const actions = el("div", "", "row actions");
   if (!isMine(take)) {
-    const row = el("div", "", "row");
     const chat = el("button", "chat about this", "green grow");
     chat.onclick = () => openChat(take.user, { take });
-    const report = el("button", "report", "quiet");
+    const report = el("button", "", "icon report");
+    report.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L2 20.5h20z"/><path d="M12 9.5v5"/><circle cx="12" cy="17.6" r="1.1"/></svg>';
+    report.title = "Report";
     report.setAttribute("aria-label", "Report this take by " + take.user.name);
     report.onclick = () => { reporting = { kind: "take", user: take.user, take }; go("report"); };
-    row.append(chat, starButton(take), report);
-    card.append(row);
+    actions.append(chat, starButton(take), report);
   } else {
-    const row = el("div", "", "row own");
-    row.append(el("small", "your take"), starButton(take));
-    card.append(row);
+    actions.append(el("span", "", "grow"), starButton(take));
   }
+  card.append(actions);
   return card;
 }
 // The star: saves a take to "your favorites" in the chats tab, or takes it off again
 function starButton(take) {
-  const button = el("button", "", "star");
+  const button = el("button", "", "icon star");
   const paint = () => {
     const on = favs.has(take.id);
     button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>';
-    button.className = on ? "star on" : "star";
+    button.className = on ? "icon star on" : "icon star";
     button.setAttribute("aria-pressed", on);
     button.setAttribute("aria-label", (on ? "Remove from favorites: " : "Save to favorites: ") + take.body.slice(0, 60));
   };
@@ -547,13 +558,13 @@ async function drawPost() {
   $("myTakes").replaceChildren(...mine.map(myTakeCard));
   if (mine.length === 0) $("myTakes").append(el("p", "Nothing yet."));
 }
-// "today at 16:00", "tomorrow at 16:00" or "on Wed 24 Dec at 16:00", in the visitor's own time
+// "today at 16:00", "tomorrow at 16:00" or "on Dec 24 at 16:00", in the visitor's own time
 function whenNext(date) {
   const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((day(date) - day(new Date())) / 86400000);
-  const dateText = date.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
-  return (days === 0 ? "today, " : days === 1 ? "tomorrow, " : "on ") + dateText + " at " + time;
+  const dateText = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });   // like "Dec 23"
+  return (days === 0 ? "today" : days === 1 ? "tomorrow" : "on " + dateText) + " at " + time;
 }
 function myTakeCard(take) {
   const card = el("div", "", "card take");
@@ -725,17 +736,21 @@ async function drawChats() {
     const { data: rows, error } = await sb.rpc("my_chats");
     if (error) { console.error(error); $("chatlist").replaceChildren(el("p", "Your chats could not be loaded (" + error.message + ").")); return; }
     items = (rows || []).filter(r => !live.blocked.includes(r.partner_id)).map(r => ({
-      user: { id: r.partner_id, name: r.partner_name }, chatId: r.chat_id,
-      preview: r.last_body ? r.last_body : "no messages yet. about: " + (r.topic || []).join(", ")
+      user: { id: r.partner_id, name: r.partner_name }, chatId: r.chat_id, topic: r.topic || [],
+      preview: r.last_body || "no messages yet"
     }));
   } else {
-    items = Object.values(data.convos).map(convo => ({
-      user: convo.user, preview: convo.log.length ? convo.log[convo.log.length - 1].text : "no messages yet"
+    items = Object.entries(data.convos).filter(([, convo]) => !data.blocked.includes(convo.user.name)).map(([key, convo]) => ({
+      user: convo.user, chatId: key, topic: convo.topic,
+      preview: convo.log.length ? convo.log[convo.log.length - 1].text : "no messages yet"
     }));
   }
+  // One card per chat. Each take has its own chat, so the same person can appear more than once.
   const cards = items.map(item => {
     const card = el("div", "", "card");
-    card.append(el("strong", item.user.name), el("span", item.preview, "msgPreview"));
+    card.append(el("strong", item.user.name));
+    if (item.topic.length) card.append(el("span", "about: “" + item.topic.join(", ") + "”", "chatAbout"));
+    card.append(el("span", item.preview, "msgPreview"));
     const button = el("button", "Open chat", "green");
     button.onclick = () => openChat(item.user, { chatId: item.chatId });
     card.append(button);
@@ -766,7 +781,7 @@ async function drawFavorites() {
 async function liveConversation(user, { take, chatId }) {
   let id = chatId;
   if (take) {
-    // start_take_chat (update 7) reuses the chat if the two of you already have one, sets its topic to this take,
+    // start_take_chat (update 10) opens the chat about this take with its author, or starts one (one chat per take),
     // and refuses if either of you blocked the other
     const { data, error } = await sb.rpc("start_take_chat", { p_take: take.id });
     if (error) {
@@ -796,6 +811,7 @@ function subscribe(id) {
       if (id !== live.convoId) return;
       chatLog.push({ text: payload.new.body, mine: false });
       $("log").append(el("div", payload.new.body, "msg"));
+      scrollLog(false);
     }).subscribe();
 }
 function closeChannel() {
@@ -813,8 +829,9 @@ async function openChat(user, from) {
       more = convo.more;
       subscribe(convo.id);
     } else {
-      const convo = data.convos[user.name] ||= { user, topic: [], log: [] };
-      if (from.take) { convo.topic = [from.take.body]; save(); }
+      const key = from.chatId || user.name + "|" + from.take.id;    // one chat per person per take
+      const convo = data.convos[key] ||= { user, topic: [from.take.body], log: [] };
+      save();
       topic = convo.topic;
       log = convo.log;
     }
@@ -835,14 +852,21 @@ async function openChat(user, from) {
     ...log.map(m => el("div", m.text, m.mine ? "msg mine" : "msg")));
   $("nudge").hidden = true;
   go("chat");
-  if (log.length) $("form").scrollIntoView({ block: "end" });   // long chats open at the newest message
+  scrollLog(true);                                    // chats open at the newest message
   if (!LIVE && log.length === 0) say("Go on then. Tell me why I’m wrong.");
+}
+// Keeps the newest message in view. A new message from the other person only scrolls the box
+// if you were already at the bottom, so reading older messages is not interrupted.
+function scrollLog(force) {
+  const box = $("log");
+  if (force || box.scrollHeight - box.scrollTop - box.clientHeight < 120) box.scrollTop = box.scrollHeight;
 }
 // Demo only: adds a message to the pretend chat
 function say(text, mine) {
   chatLog.push({ text, mine: !!mine });
   save();
   $("log").append(el("div", text, mine ? "msg mine" : "msg"));
+  scrollLog(mine);
 }
 function nudge(message) {
   $("nudge").textContent = message;
@@ -867,6 +891,7 @@ $("form").onsubmit = async event => {
     if (error) { console.error(error); nudge("Your message could not be sent (" + error.message + ")."); $("text").value = text; return; }
     chatLog.push({ text, mine: true });
     $("log").append(el("div", text, "msg mine"));
+    scrollLog(true);
   } else {
     say(text, true);
   }
@@ -903,7 +928,7 @@ async function blockUser(user) {
     live.blocked.push(user.id);
   } else {
     data.blocked.push(user.name);
-    delete data.convos[user.name];
+    for (const key in data.convos) if (data.convos[key].user.name === user.name) delete data.convos[key];
     save();
   }
   return true;
