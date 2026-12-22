@@ -19,12 +19,12 @@
   main { box-sizing:border-box; max-width:100%; width:420px; margin:0 auto; padding:40px 20px 60px; }
   /* Keeps the column an odd number of squares wide so its edges land on grid lines at any screen width */
   @supports (width: round(down, 100px, 40px)) { main { width:min(420px, round(down, 100% - 20px, 40px) + 20px); } }
-  section, #feedList, #myTakes, #chatlist, .stack, .legal { display:flex; flex-direction:column; gap:20px; }
+  section, #feedList, #myTakes, #chatlist, #favList, .stack, .legal { display:flex; flex-direction:column; gap:20px; }
   [hidden] { display:none !important; }
   h1, h2, p { margin:0; }
   h1 { font-family:var(--head); font-weight:400; font-size:28px; line-height:40px; padding:0 20px; color:var(--card); background:var(--copper); border-radius:6px; }
   h2 { font-family:var(--head); font-weight:400; font-size:22px; line-height:40px; }
-  input, button, textarea { box-sizing:border-box; font:inherit; text-transform:inherit; color:inherit; height:40px; padding:0 20px; border:1px solid var(--edge); border-radius:6px; background:var(--card); }
+  input, button, textarea, select { box-sizing:border-box; font:inherit; text-transform:inherit; color:inherit; height:40px; padding:0 20px; border:1px solid var(--edge); border-radius:6px; background:var(--card); }
   input[type=checkbox], input[type=radio] { width:20px; height:20px; padding:0; margin:0; accent-color:var(--green); }
   button { cursor:pointer; font-weight:700; }
   button:disabled { opacity:.5; cursor:default; }
@@ -64,7 +64,15 @@
   .take .meta small { font-size:13px; opacity:.75; white-space:nowrap; }
   .take .body { text-transform:none; font-size:18px; line-height:26px; white-space:pre-wrap; overflow-wrap:anywhere; }
   .take .row button { margin-top:10px; }
-  .take .quiet { flex:none; width:100px; padding:0; background:transparent; }
+  .take .row { gap:10px; }
+  .take .row .green { padding:0 10px; white-space:nowrap; }
+  .take .quiet { flex:none; width:80px; padding:0; background:transparent; }
+  .take .star { flex:none; width:44px; padding:0; font-size:22px; background:transparent; }
+  .take .star.on { color:var(--copper); }
+  .take .own { align-items:center; justify-content:space-between; }
+  #feedFilter summary { cursor:pointer; line-height:40px; }
+  #feedFilter .chips { margin-top:10px; }
+  select { width:100%; cursor:pointer; }
   .cat { color:var(--copper); }
   #takeText { height:120px; max-height:none; text-transform:none; }
   .count { align-self:flex-end; font-size:13px; }
@@ -88,20 +96,22 @@
   <div id="notice" class="nudge" role="status" hidden></div>
 
   <section id="feed" hidden>
-    <h1>hot takes</h1>
-    <div id="feedCats" class="chips" role="group" aria-label="Show one category"></div>
+    <h1>takes</h1>
+    <details id="feedFilter">
+      <summary id="feedCatLabel">category: all</summary>
+      <div id="feedCats" class="chips" role="group" aria-label="Show one category"></div>
+    </details>
     <p id="feedError" role="alert"></p>
     <div id="feedList"></div>
     <button id="moreTakes" hidden>older takes</button>
   </section>
 
   <section id="post" hidden>
-    <h1>post a hot take</h1>
+    <h1>post a take</h1>
     <p>say something people will want to argue with. about things, not about people.</p>
-    <textarea id="takeText" aria-label="Your hot take" placeholder="pineapple belongs on pizza and i will not be taking questions" maxlength="280"></textarea>
+    <textarea id="takeText" aria-label="Your take" placeholder="pineapple belongs on pizza and i will not be taking questions" maxlength="280"></textarea>
     <span id="takeCount" class="count">0/280</span>
-    <p>category</p>
-    <div id="catPick" class="chips" role="radiogroup" aria-label="Category"></div>
+    <select id="catPick" aria-label="Category"></select>
     <p id="postError" role="alert"></p>
     <p id="takesLeft"></p>
     <button id="postTake" class="green">post it</button>
@@ -134,6 +144,8 @@
   <section id="chats" hidden>
     <h1>your chats</h1>
     <div id="chatlist"></div>
+    <h2>your favorites</h2>
+    <div id="favList"></div>
   </section>
 
   <section id="chat" hidden>
@@ -187,9 +199,11 @@ const OPERATOR = "emmonimou";            // who runs the site (shown in the priv
 const CONTACT = "emmonimou@gmail.com"; // where people reach you
 const DAILY_TAKES = 3;                    // takes each person can post per 24 hours (also set in supabase-update-7.sql)
 const TAKE_MAX = 280;                     // longest take, in characters (the database also allows up to 280)
-// The categories, in the order shown. The database has the same list (supabase-update-7.sql, part 1):
+// The categories, in the order shown. The database has the same list (supabase-update-8.sql, part 1):
 // to add one, add it in both places.
-const CATEGORIES = ["life", "food", "movies & tv", "music", "tech", "sports", "books", "games", "work & school", "random"];
+const CATEGORIES = ["life", "relationships", "politics", "religion", "philosophy", "history", "science", "physics", "chemistry",
+  "biology", "space", "astrology", "tech", "internet", "money", "work & school", "food", "movies & tv", "music", "books",
+  "art & design", "fashion", "games", "sports", "travel", "animals", "random"];
 
 // Supabase. The key is the "publishable" one (Project Settings > API Keys). It is made to be public.
 // Never paste a "secret" key here. While the key is empty the site runs as a demo with pretend people.
@@ -212,13 +226,14 @@ const KEY = "provoke-takes-v1";
 let data = { me:{ name:"", avatar:"", adult:false, email:"" }, takes:[], posted:[], convos:{}, blocked:[], reports:[] };
 try { const old = JSON.parse(localStorage.getItem(KEY)); if (old) data = Object.assign(data, old); } catch (e) {}
 const me = data.me;
+data.favs ||= [];                 // demo only: the starred takes
 
 let LIVE = false;                 // true once we are connected to Supabase
 let sb = null, uid = null;        // the Supabase client and this visitor's id
 let profileSaved = false;         // the database has this person's profile (needed before reading or posting takes)
 const live = { blocked: [], convoId: null, channel: null };
 const feed = { cat: null, items: [], done: false, loading: false };
-let postCat = null;               // the category chosen on the post screen
+const favs = new Set(data.favs.map(t => t.id));   // ids of the takes this person starred (live: loaded in connect)
 let partner = null;               // who the open chat is with
 let chatLog = [];
 let reporting = null;             // what the report screen is about: { kind: "chat" | "take", user, take }
@@ -279,6 +294,9 @@ async function connect() {
     }
     const { data: blocks } = await sb.from("blocks").select("blocked");
     live.blocked = (blocks || []).map(b => b.blocked);
+    const { data: stars } = await sb.from("favorites").select("take_id");
+    favs.clear();
+    (stars || []).forEach(f => favs.add(f.take_id));
     LIVE = true;
   } catch (e) {
     notice("Could not connect (" + e.message + "), so this is the demo.");
@@ -340,9 +358,10 @@ function drawFeedCats() {
     const b = el("button", label, on ? "chip green" : "chip");
     b.type = "button";
     b.setAttribute("aria-pressed", on);
-    b.onclick = () => { feed.cat = cat; drawFeed(true); };
+    b.onclick = () => { feed.cat = cat; $("feedFilter").open = false; drawFeed(true); };
     return b;
   };
+  $("feedCatLabel").textContent = "category: " + (feed.cat || "all");
   $("feedCats").replaceChildren(chip("all", null), ...CATEGORIES.map(c => chip(c, c)));
 }
 // fresh: start again from the newest take. Otherwise: add the next 30 older ones.
@@ -354,7 +373,7 @@ async function drawFeed(fresh) {
     const button = el("button", "set up my profile", "green");
     button.onclick = () => go("profile");
     hello.append(el("strong", "welcome to provoke"),
-      el("span", "people post their hot takes here, and you can start a 1:1 chat with anyone whose take you disagree with. pick a name and confirm you are 18+ to see them."),
+      el("span", "people post their takes here, and you can start a 1:1 chat with anyone whose take you disagree with. pick a name and confirm you are 18+ to see them."),
       button);
     $("feedList").replaceChildren(hello);
     $("moreTakes").hidden = true;
@@ -411,27 +430,57 @@ function takeCard(take) {
     const report = el("button", "report", "quiet");
     report.setAttribute("aria-label", "Report this take by " + take.user.name);
     report.onclick = () => { reporting = { kind: "take", user: take.user, take }; go("report"); };
-    row.append(chat, report);
+    row.append(chat, starButton(take), report);
     card.append(row);
   } else {
-    card.append(el("small", "your take"));
+    const row = el("div", "", "row own");
+    row.append(el("small", "your take"), starButton(take));
+    card.append(row);
   }
   return card;
+}
+// The star: saves a take to "your favorites" in the chats tab, or takes it off again
+function starButton(take) {
+  const button = el("button", "", "star");
+  const paint = () => {
+    const on = favs.has(take.id);
+    button.textContent = on ? "★" : "☆";
+    button.className = on ? "star on" : "star";
+    button.setAttribute("aria-pressed", on);
+    button.setAttribute("aria-label", (on ? "Remove from favorites: " : "Save to favorites: ") + take.body.slice(0, 60));
+  };
+  paint();
+  button.onclick = async () => {
+    const on = favs.has(take.id);
+    if (LIVE) {
+      const { error } = on
+        ? await sb.from("favorites").delete().eq("take_id", take.id)
+        : await sb.from("favorites").insert({ take_id: take.id });
+      if (error && error.code !== "23505") { console.error(error); notice("Could not update your favorites. Try again in a moment."); return; }
+    } else {
+      data.favs = data.favs.filter(t => t.id !== take.id);
+      if (!on) data.favs.unshift(take);
+      save();
+    }
+    on ? favs.delete(take.id) : favs.add(take.id);
+    paint();
+    if (current === "chats") drawFavorites();
+  };
+  return button;
 }
 $("moreTakes").onclick = () => drawFeed(false);
 
 // ---- Post screen ----
 function drawCatPick() {
-  $("catPick").replaceChildren(...CATEGORIES.map(cat => {
-    const on = postCat === cat;
-    const b = el("button", cat, on ? "chip green" : "chip");
-    b.type = "button";
-    b.setAttribute("role", "radio");
-    b.setAttribute("aria-checked", on);
-    b.onclick = () => { postCat = cat; $("postError").textContent = ""; drawCatPick(); };
-    return b;
+  const blank = el("option", "pick a category");
+  blank.value = "";
+  $("catPick").replaceChildren(blank, ...CATEGORIES.map(cat => {
+    const option = el("option", cat);
+    option.value = cat;
+    return option;
   }));
 }
+$("catPick").onchange = () => { $("postError").textContent = ""; };
 function drawCount() {
   const n = $("takeText").value.length;
   $("takeCount").textContent = n + "/" + TAKE_MAX;
@@ -494,6 +543,7 @@ $("postTake").onclick = async () => {
   if (!(await needProfile())) return;
   if (body.length < 3) { $("postError").textContent = "Write your take first (at least 3 characters)."; return; }
   if (body.length > TAKE_MAX) { $("postError").textContent = `Keep it to ${TAKE_MAX} characters.`; return; }
+  const postCat = $("catPick").value;
   if (!postCat) { $("postError").textContent = "Pick a category."; return; }
   $("postTake").disabled = true;
   if (LIVE) {
@@ -513,7 +563,6 @@ $("postTake").onclick = async () => {
     save();
   }
   $("takeText").value = "";
-  postCat = null;
   feed.cat = null;
   go("feed");
 };
@@ -656,6 +705,22 @@ async function drawChats() {
   });
   $("chatlist").replaceChildren(...cards);
   if (cards.length === 0) $("chatlist").append(el("p", "No chats yet. Find a take you disagree with and tap chat about this."));
+  drawFavorites();
+}
+// Your starred takes, under your chats. my_favorites (update 8) leaves out takes that were hidden or whose author is blocked.
+async function drawFavorites() {
+  if (!ready()) { $("favList").replaceChildren(); return; }
+  let items = [];
+  if (LIVE) {
+    const { data: rows, error } = await sb.rpc("my_favorites");
+    if (error) { console.error(error); $("favList").replaceChildren(el("p", "Your favorites could not be loaded (" + error.message + ").")); return; }
+    items = (rows || []).map(r => ({ id: r.id, user: { id: r.author, name: r.username, avatar: r.avatar_url },
+      body: r.body, category: r.category, at: r.created_at }));
+  } else {
+    items = data.favs.filter(t => !data.blocked.includes(t.user.name) && (t.user.id !== "me" || data.takes.some(m => m.id === t.id)));
+  }
+  $("favList").replaceChildren(...items.map(takeCard));
+  if (items.length === 0) $("favList").append(el("p", "Nothing saved yet. Tap ☆ on any take to keep it here."));
 }
 
 // ---- One chat ----
@@ -865,7 +930,8 @@ $("blockAfter").onclick = async () => {
 // ---- Rules and privacy policy (draft: have it checked before you rely on it) ----
 const RULES = [
   ["be 18 or older", "provoke is for adults only."],
-  ["hot takes, not hit pieces", "a take is an opinion about a thing: food, films, music, habits, anything. strong opinions are the point, and caps are welcome. takes about real private people, or made to hurt someone, are not allowed."],
+  ["takes, not hit pieces", "a take is an opinion about anything: food, films, science, politics, habits. strong opinions are the point, and caps are welcome. takes about real private people, or made to hurt someone, are not allowed."],
+  ["politics and religion are welcome", "argue about ideas, policies and beliefs as hard as you like. do not attack groups of people, and do not call for violence."],
   ["argue about the thing, not the person", "in chats, go after the take, not the person who wrote it. insults, threats and harassment are not allowed."],
   ["no hate", "criticize ideas all you like, but do not attack people for who they are: race, religion, sexuality, gender, disability or nationality."],
   ["keep it clean and legal", "no sexual content, nothing involving minors, no encouraging self-harm and nothing illegal."],
@@ -876,7 +942,7 @@ const RULES = [
 ];
 const PRIVACY = [
   ["who runs provoke", `provoke is run by ${OPERATOR} in greece. contact: ${CONTACT}. last updated december 21, 2026.`],
-  ["what we collect", "your username and the hot takes you post. optionally a profile picture and an email address. the messages you send in chats, and any reports you send or that are made about you. basic technical data such as your ip address, which our hosts process to run and secure the site. we never ask for your real name, phone number or location. only a username is needed to use provoke, everything else is optional."],
+  ["what we collect", "your username, the takes you post and the takes you save as favorites (only you can see those). optionally a profile picture and an email address. the messages you send in chats, and any reports you send or that are made about you. basic technical data such as your ip address, which our hosts process to run and secure the site. we never ask for your real name, phone number or location. only a username is needed to use provoke, everything else is optional."],
   ["why, and our legal basis", "to run the site: show your profile and takes, and deliver chats (needed to provide the service). to keep people safe: handle reports, limit spam, block abuse and enforce the rules (our legitimate interest). to let you log in again with an email address: your consent, which you can withdraw at any time by deleting your profile."],
   ["who can see it", "everyone on provoke sees your username, picture and the takes you post. your email is never shown to anyone. a chat is visible to the person you are chatting with. if a take or chat is reported, we may read the reported take or messages."],
   ["who we share it with", "only the services that run the site: supabase (database and logins) and cloudflare (hosting). they process data for us and may do so outside the eu, under standard safeguards. we do not sell your data and we do not show ads."],
